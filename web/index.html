@@ -1060,10 +1060,18 @@ async function comemorar(novosAlertas, novosGiros) {
 
 // ---------- ciclo de dados ----------
 let proxima = 0;
+// Pedido com prazo: se o servidor não responde em 30 s, o pedido é cancelado e o painel tenta de novo na
+// próxima marca. Sem isso, uma conexão que morre no meio (TV que dormiu, Wi-Fi que caiu) deixa o pedido
+// pendurado para sempre e o painel congela com os números do último dia que atualizou.
+function buscar(url, opcoes = {}, prazo = 30e3) {
+  const c = new AbortController();
+  setTimeout(() => c.abort(), prazo);
+  return fetch(url, { ...opcoes, signal: c.signal });
+}
 async function carregar() {
   if (await consultarServidor() && !girando && !comemorando && recarregar()) return;
   try {
-    const r = await fetch(CONFIG.API, { headers: { Authorization: "Bearer " + CONFIG.KEY, apikey: CONFIG.KEY }, cache: "no-store" });
+    const r = await buscar(CONFIG.API, { headers: { Authorization: "Bearer " + CONFIG.KEY, apikey: CONFIG.KEY }, cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const d = await r.json(); if (d.erro) throw new Error(d.erro);
     D = d; pessoas = d.pessoas || {};
@@ -1084,6 +1092,7 @@ async function carregar() {
 
     renderMarketing(d); renderVendas(d); renderPodio(d); renderSquads(d); renderMetaDia(d); renderMetaMes(d);
     $("#dot").style.background = "var(--ok)";
+    window.ultimoOk = Date.now(); // a moldura da TV (tv.html) olha isto para saber se o painel está vivo
     if (novosA.length || novosG.length) comemorar(novosA, novosG);
   } catch (e) {
     console.error(e); $("#dot").style.background = "var(--warn)";
@@ -1110,7 +1119,7 @@ let versao = null;
 async function consultarServidor() {
   try {
     const t0 = Date.now();
-    const r = await fetch(location.pathname + "?servidor=" + t0, { method: "HEAD", cache: "no-store" });
+    const r = await buscar(location.pathname + "?servidor=" + t0, { method: "HEAD", cache: "no-store" });
     const srv = Date.parse(r.headers.get("Date"));
     // o cabeçalho tem precisão de 1 s: soma meio segundo e o tempo de ida
     if (isFinite(srv)) desvio = srv + 500 + (Date.now() - t0) / 2 - Date.now();

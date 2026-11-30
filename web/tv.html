@@ -22,6 +22,19 @@ addEventListener("keydown", (e) => {
   try { f.contentDocument.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, code: e.code })); } catch {}
 });
 f.addEventListener("load", () => { try { f.contentWindow.focus(); } catch {} });
+// Vigia: se o painel passa 20 min sem conseguir atualizar (pedido travado, erro de script, página de erro
+// do navegador), recarrega só o painel. Usa a recarga do próprio painel, que volta na mesma tela e sem
+// o "Toque para iniciar"; se ela não der, troca o endereço do quadro.
+let abertoEm = Date.now();
+f.addEventListener("load", () => { abertoEm = Date.now(); });
+setInterval(() => {
+  let ok = 0;
+  try { ok = f.contentWindow.ultimoOk || 0; } catch {}
+  if (Date.now() - Math.max(ok, abertoEm) < 20 * 60e3) return;
+  abertoEm = Date.now();
+  try { if (f.contentWindow.recarregar()) return; } catch {}
+  f.src = "./" + location.search + location.hash;
+}, 60e3);
 </script>
 </body>
 </html>
