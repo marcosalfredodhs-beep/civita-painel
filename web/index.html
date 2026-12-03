@@ -768,49 +768,68 @@ function relogioMeta() {
 
 function renderSquads(d) {
   // Pastas aprovadas: negócio que entrou na etapa "Validação pasta", chegou a ser ofertado e não foi perdido. Conta no dia em que entrou em validação.
+  // Período: o mês corrente (novembro/2026 só a partir de 23/11). As colunas agrupam os dias por semana (segunda a domingo,
+  // cortada no mês); a meta da semana e a do mês são a meta por dia do squad vezes os dias úteis do período.
   const sq = d.squads || {}, dias = sq.dias || [], eqs = sq.equipes || [];
   if (!eqs.length) { $("#squads").innerHTML = `<div class="painel"><h2>Squads <small>nenhum programa de squads cadastrado</small></h2></div>`; return; }
   const hoje = new Date(agora()).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const iHoje = dias.indexOf(hoje);
   const dd = (x) => x.slice(8, 10) + "/" + x.slice(5, 7);
-  const sem = (x) => new Date(x + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
   const soma = (a) => a.reduce((s, x) => s + (+x || 0), 0);
   const zero = `<span class="zero">0</span>`;
-  const cel = (n, dia) => dia > hoje ? `<span class="fut">·</span>` : n ? int(n) : zero;
-  const cls = (dia) => (dia === hoje ? "hoje" : "");
+  const uteisCache = {};
+  const util = (x) => { const k = x.slice(0, 7); uteisCache[k] ||= diasUteis(+x.slice(0, 4), +x.slice(5, 7) - 1); return uteisCache[k].includes(+x.slice(8, 10)); };
+  // semanas: um grupo novo a cada segunda-feira
+  const semanas = [];
+  dias.forEach((x, i) => {
+    const seg = new Date(x + "T12:00:00Z").getUTCDay() === 1;
+    if (!semanas.length || seg) semanas.push({ idx: [], uteis: 0, ate: 0 });
+    const w = semanas[semanas.length - 1];
+    w.idx.push(i); if (util(x)) { w.uteis++; if (x <= hoje) w.ate++; }
+  });
+  semanas.forEach((w) => { w.ini = dias[w.idx[0]]; w.fim = dias[w.idx[w.idx.length - 1]]; w.atual = w.ini <= hoje && hoje <= w.fim; w.futura = w.ini > hoje; });
+  const uteisMes = soma(semanas.map((w) => w.uteis)), uteisAte = soma(semanas.map((w) => w.ate));
+  const metaMes = (e) => e.meta_dia * uteisMes;
+  const ritmo = uteisMes ? Math.min(100, (uteisAte / uteisMes) * 100) : 0; // onde o squad deveria estar hoje
+  const naSemana = (arr, w) => soma(w.idx.map((i) => arr[i]));
+  const cls = (w) => (w.atual ? "hoje" : "");
   const capitao = (e) => e.membros.find((m) => m.papel === "capitao");
   const titulo = (e) => `${esc(e.nome)}${capitao(e) ? ` · Capitão ${esc(primeiroNome(capitao(e).nome).split(" ")[0])}` : ""}`;
-  const total = (e) => soma((e.por_dia || []).map((x) => x.pastas));
+  const pastas = (e) => (e.por_dia || []).map((x) => x.pastas);
+  const total = (e) => soma(pastas(e));
   const doDia = (e) => (iHoje >= 0 ? e.por_dia[iHoje].pastas : null);
-  // ranking pela semana; empate divide a posição
+  // ranking pelo mês; empate divide a posição
   const ord = [...eqs].sort((a, b) => total(b) - total(a));
   const pos = new Map(ord.map((e) => [e, 1 + ord.filter((x) => total(x) > total(e)).length]));
   const tabelas = eqs.map((e) => {
-    const t = total(e), h = doDia(e);
-    const sub = (e.por_dia || []).map((x, i) => dias[i] > hoje ? `<td class="num"><span class="fut">·</span></td>`
-      : `<td class="num ${cls(dias[i])}"><span class="meta-dia ${x.pastas >= e.meta_dia ? "ok" : ""}">${int(x.pastas)}<small>/${e.meta_dia}</small></span></td>`).join("");
+    const t = total(e), h = doDia(e), M = metaMes(e), pd = pastas(e);
+    const sub = semanas.map((w) => {
+      if (w.futura) return `<td class="num"><span class="fut">·</span></td>`;
+      const n = naSemana(pd, w), mw = e.meta_dia * w.uteis;
+      return `<td class="num ${cls(w)}"><span class="meta-dia ${mw && n >= mw ? "ok" : ""}">${int(n)}<small>/${mw}</small></span></td>`;
+    }).join("");
     return `<div class="painel sq">
       <div class="sq-topo">
-        <div class="sq-nome"><h2>${titulo(e)}</h2><small>${pos.get(e)}º na semana · <b>${int(t)}</b> de ${e.meta_semana}</small></div>
-        <div class="sq-real ${h != null && h >= e.meta_dia ? "ok" : pos.get(e) === 1 && t ? "lider" : ""}">${h == null ? `<b>${int(t)}</b><span>/${e.meta_semana}</span><small>na semana</small>` : `<b>${int(h)}</b><span>/${e.meta_dia}</span><small>hoje × meta</small>`}</div>
+        <div class="sq-nome"><h2>${titulo(e)}</h2><small>${pos.get(e)}º no mês · <b>${int(t)}</b> de ${M}</small></div>
+        <div class="sq-real ${h != null && h >= e.meta_dia ? "ok" : pos.get(e) === 1 && t ? "lider" : ""}">${h == null ? `<b>${int(t)}</b><span>/${M}</span><small>no mês</small>` : `<b>${int(h)}</b><span>/${e.meta_dia}</span><small>hoje × meta</small>`}</div>
       </div>
-      <div class="sq-barra" title="Semana: ${t} de ${e.meta_semana}"><i style="width:${Math.min(100, (t / e.meta_semana) * 100)}%"></i></div>
-      <table><thead><tr><th>Pessoa</th>${dias.map((x) => `<th class="${cls(x)}">${dd(x)}<small>${x === hoje ? "hoje" : sem(x)}</small></th>`).join("")}<th>Tot.</th><th>Docs</th></tr></thead>
+      <div class="sq-barra" title="Mês: ${t} de ${M}"><i style="width:${M ? Math.min(100, (t / M) * 100) : 0}%"></i></div>
+      <table><thead><tr><th>Pessoa</th>${semanas.map((w) => `<th class="${cls(w)}">${dd(w.ini)}${w.fim !== w.ini ? `<small>a ${dd(w.fim)}</small>` : `<small>&nbsp;</small>`}</th>`).join("")}<th>Mês</th><th>Docs</th></tr></thead>
       <tbody>${e.membros.map((m) => `<tr>
         <td><span class="nome">${avatar({ ...P(m.uid), nome: m.nome })}<span class="tx" title="${esc(m.nome)}">${esc(nomeSquad(m.nome, PAPEL[m.papel] ? 9 : 11))}</span>${PAPEL[m.papel] ? `<span class="papel ${m.papel}" title="${PAPEL[m.papel][1]}">${PAPEL[m.papel][0]}</span>` : ""}</span></td>
-        ${m.dias.map((n, i) => `<td class="num ${cls(dias[i])}">${cel(n, dias[i])}</td>`).join("")}
+        ${semanas.map((w) => { const n = naSemana(m.dias, w); return `<td class="num ${cls(w)}">${w.futura ? `<span class="fut">·</span>` : n ? int(n) : zero}</td>`; }).join("")}
         <td class="num tot">${soma(m.dias) ? int(soma(m.dias)) : zero}</td>
         <td class="num docs">${m.docs ? int(m.docs) : zero}</td></tr>`).join("")}
-        <tr class="sub"><td>Squad <small>meta/dia</small></td>${sub}<td class="num tot">${int(t)}</td><td class="num docs">${int(soma(e.membros.map((m) => m.docs)))}</td></tr>
+        <tr class="sub"><td>Squad <small>meta/semana</small></td>${sub}<td class="num tot">${int(t)}</td><td class="num docs">${int(soma(e.membros.map((m) => m.docs)))}</td></tr>
       </tbody></table></div>`;
   });
   const p = sq.programa || {};
-  tabelas.push(`<div class="painel placar"><h2>Placar <small>${p.inicio ? `${dd(p.inicio)} a ${dd(p.fim)} · ` : ""}<span class="papel-leg"><i class="c">C</i> capitão <i class="k">★</i> craque</span></small></h2>
-    ${ord.map((e) => { const t = total(e), h = doDia(e);
+  tabelas.push(`<div class="painel placar"><h2>Placar <small>${p.inicio ? `mês · ${dd(p.inicio)} a ${dd(p.fim)} · ` : ""}<span class="papel-leg"><i class="c">C</i> capitão <i class="k">★</i> craque</span></small></h2>
+    ${ord.map((e) => { const t = total(e), h = doDia(e), M = metaMes(e);
       return `<div class="lin ${pos.get(e) === 1 && t ? "p1" : ""}"><span class="pos">${pos.get(e)}º</span>
-      <span class="eq">${titulo(e)}<small>${h == null ? "" : `hoje ${int(h)} de ${e.meta_dia} · `}semana ${int(t)} de ${e.meta_semana}</small>
-        <span class="trilho"><i style="width:${Math.min(100, (t / e.meta_semana) * 100)}%"></i></span></span>
-      <span class="num">${int(t)}<small>de ${e.meta_semana}</small></span></div>`; }).join("")}</div>`);
+      <span class="eq">${titulo(e)}<small>${h == null ? "" : `hoje ${int(h)} de ${e.meta_dia} · `}mês ${int(t)} de ${M}</small>
+        <span class="trilho"><i style="width:${M ? Math.min(100, (t / M) * 100) : 0}%"></i><b style="left:${ritmo}%" title="ritmo esperado até hoje"></b></span></span>
+      <span class="num">${int(t)}<small>de ${M}</small></span></div>`; }).join("")}</div>`);
   $("#squads").innerHTML = tabelas.join("");
 }
 

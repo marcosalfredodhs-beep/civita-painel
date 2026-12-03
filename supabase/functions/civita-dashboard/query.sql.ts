@@ -115,7 +115,9 @@ sel as (
   left join sel_pag pg on pg.uid = s.uid
   where s.leads_rec > 0 or s.abertos > 0 or coalesce(pg.vendidas,0) > 0
 ),
--- ===== Squads: programa vigente (squads_programas), do início ao fim dele =====
+-- ===== Squads: equipes do programa vigente (ou do mais recente), contadas no mês corrente =====
+-- 02/12/2026: o ranking soma o mês todo (novembro só a partir de 23/11, quando começaram as metas). O programa
+-- só define as equipes, as pessoas e a meta por dia; o painel agrupa os dias por semana e calcula a meta do mês.
 -- Pastas enviadas para validação = 1ª entrada do negócio na etapa "Validação pasta" (pipeline do programa), contada
 -- no dia em que aconteceu e só se cair dentro do período; sem as reprovadas (negócio perdido); creditada ao dono atual
 -- do negócio. Meta diária e semanal vêm do programa (squads_equipes.meta_dia x dias_meta).
@@ -123,10 +125,13 @@ sel as (
 -- Docs = arquivos dos 8 grupos da pasta (pasta_doc_leituras) no período, creditados ao dono do negócio (só informativo).
 -- Uma pessoa pode ter mais de um cadastro (squads_membros).
 -- "materialized": calcula cada CTE uma vez só (sem isso o Postgres refazia a contagem para cada pessoa e dia, ~11 s).
-sq_prog as (
-  select sp.id, sp.nome, sp.inicio, sp.fim, sp.dias_meta, sp.pipeline_id,
-         sp.inicio::timestamp at time zone 'America/Sao_Paulo' ini_ts, (sp.fim + 1)::timestamp at time zone 'America/Sao_Paulo' fim_ts
-  from squads_programas sp, k
+sq_mes as (
+  select greatest(date_trunc('month', now() at time zone 'America/Sao_Paulo')::date, date '2026-11-23') ini,
+         (date_trunc('month', now() at time zone 'America/Sao_Paulo') + interval '1 month - 1 day')::date fim
+), sq_prog as (
+  select sp.id, sp.nome, j.ini inicio, j.fim, sp.dias_meta, sp.pipeline_id,
+         j.ini::timestamp at time zone 'America/Sao_Paulo' ini_ts, (j.fim + 1)::timestamp at time zone 'America/Sao_Paulo' fim_ts
+  from squads_programas sp, k, sq_mes j
   where sp.org_id = k.org
   order by ((now() at time zone 'America/Sao_Paulo')::date between sp.inicio and sp.fim) desc,
            (sp.inicio <= (now() at time zone 'America/Sao_Paulo')::date) desc,
