@@ -436,9 +436,13 @@ const CONFIG = {
   // Prêmios da roleta vêm da tabela roleta_premios_catalogo (sorteio feito no banco, em roleta_giros)
   // PROVISÓRIO: metas semanais (null = sem meta). Vão passar a vir do CRM.
   METAS: { sql: null, docs: null, produzidas: null, vendidas: null },
-  // PROVISÓRIO: meta do dia (aba Meta do dia). Troque os números quando a meta mudar.
-  // A meta do mês (aba Meta do mês) é esta meta vezes os dias úteis do mês (seg a sex, sem feriados nacionais).
+  // PROVISÓRIO: meta do dia (aba Meta do dia), usada nos meses sem entrada em META_MES.
+  // Nesses meses, a meta do mês (aba Meta do mês) é META_DIA vezes os dias úteis (seg a sex, sem feriados nacionais).
   META_DIA: { validacao: 14, oferta: 12, pagas: 10 },
+  // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 280 e 220 (ok do Flávio em 03/12).
+  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 13, 13 e 10).
+  // O ritmo ("meta até hoje") fica proporcional à meta do mês: arredonda meta * dias úteis até hoje / total.
+  META_MES: { "2026-12": { validacao: 290, oferta: 280, pagas: 220 } },
 };
 // =================================================
 
@@ -659,9 +663,33 @@ function renderVendas(d) {
 const PAPEL = { capitao: ["C", "Capitão"], craque: ["★", "Craque"] };
 // nome curto para caber na coluna: "Vinicius Cavalcante" vira "Vinicius C."
 const nomeSquad = (n, lim = 11) => { const [a, b] = primeiroNome(n).split(" "); return b && a.length + b.length > lim ? `${a} ${b[0]}.` : primeiroNome(n); };
+// ---------- metas (dia e mês) ----------
+// Sem entrada em CONFIG.META_MES, a meta do dia é CONFIG.META_DIA e a do mês é essa vezes os dias úteis.
+// Com META_MES (ex.: 2026-12), a aba do mês usa o número fixo e a do dia usa META_MES / dias úteis, arredondada.
+function chaveMes(ano, m0) { return `${ano}-${String(m0 + 1).padStart(2, "0")}`; }
+function metaMesFixa(ano, m0) { return CONFIG.META_MES?.[chaveMes(ano, m0)] || null; }
+function metaDoMes(ano, m0, totalUteis, k) {
+  const fixa = metaMesFixa(ano, m0);
+  return fixa ? fixa[k] : CONFIG.META_DIA[k] * totalUteis;
+}
+function metaDoDia(ano, m0, totalUteis, k) {
+  const fixa = metaMesFixa(ano, m0);
+  return fixa ? Math.round(fixa[k] / Math.max(1, totalUteis)) : CONFIG.META_DIA[k];
+}
+function periodoMeta(d, diaCampanha) {
+  const hoje = new Date(Date.now() + desvio + BRT);
+  const ref = /^\d{4}-\d{2}-\d{2}$/.test(diaCampanha || "") ? diaCampanha : null;
+  const ano = ref ? +ref.slice(0, 4) : hoje.getUTCFullYear();
+  const m0 = ref ? +ref.slice(5, 7) - 1 : hoje.getUTCMonth();
+  const iniMes = (d.mes || {}).ini || "";
+  const ini = /^\d{4}-\d{2}-\d{2}$/.test(iniMes) && +iniMes.slice(5, 7) === m0 + 1 ? +iniMes.slice(8, 10) : 1;
+  const uteis = diasUteis(ano, m0).filter((x) => x >= ini);
+  return { ano, m0, ini, uteis, total: uteis.length };
+}
+
 // ---------- meta do dia ----------
 // Conta o que aconteceu hoje (horário de São Paulo): pasta que entrou em validação pela 1ª vez (sem reprovadas),
-// pasta ofertada a escritório pela 1ª vez e pasta paga. As metas ficam em CONFIG.META_DIA.
+// pasta ofertada a escritório pela 1ª vez e pasta paga. As metas vêm de metaDoDia (META_MES/úteis em dez/2026; senão META_DIA).
 const METAS_DIA = [
   ["validacao", "Enviadas para validação", "pastas que entraram em validação hoje"],
   ["oferta", "Ofertadas", "pastas ofertadas a escritórios hoje"],
@@ -670,9 +698,10 @@ const METAS_DIA = [
 const mdUltimo = {};
 function renderMetaDia(d) {
   const c = d.campanha || {}, tela = telas.indexOf($("#telaMeta"));
+  const p = periodoMeta(d, c.dia);
   let batidas = 0;
   $("#mdCols").innerHTML = METAS_DIA.map(([k, rot, desc]) => {
-    const meta = CONFIG.META_DIA[k], n = c[k] || 0, ok = n >= meta;
+    const meta = metaDoDia(p.ano, p.m0, p.total, k), n = c[k] || 0, ok = n >= meta;
     if (ok) batidas++;
     const falta = ok ? (n > meta ? `<b>${n - meta}</b> acima da meta` : "Meta batida") : `Faltam <b>${meta - n}</b> ${meta - n === 1 ? "pasta" : "pastas"}`;
     return `<div class="md-col${ok ? " ok" : ""}"><div class="md-rot">${rot}</div><div class="md-desc">${desc}</div>
@@ -685,7 +714,7 @@ function renderMetaDia(d) {
   $("#mdResumo").textContent = `${batidas} de ${METAS_DIA.length} metas batidas`;
   // comemora quando uma meta é batida com o painel aberto (de "abaixo" para "batida"), uma vez por dia e por meta
   for (const [k, rot] of METAS_DIA) {
-    const meta = CONFIG.META_DIA[k], n = c[k] || 0, chave = "md:" + (c.dia || "") + ":" + k;
+    const meta = metaDoDia(p.ano, p.m0, p.total, k), n = c[k] || 0, chave = "md:" + (c.dia || "") + ":" + k;
     if (n >= meta && mdUltimo[k] != null && mdUltimo[k] < meta && store.get("civ_md_" + k, null) !== chave) {
       store.set("civ_md_" + k, chave);
       mostrar(tela); bloqueio = Date.now() + 15000;
@@ -695,7 +724,9 @@ function renderMetaDia(d) {
   }
 }
 // ---------- meta do mês ----------
-// Mesmas contagens da meta do dia, somadas desde o início do mês (d.mes.ini; em nov/2026, desde 23/11). Meta = CONFIG.META_DIA × dias úteis do período.
+// Mesmas contagens da meta do dia, somadas desde o início do mês (d.mes.ini; em nov/2026, desde 23/11).
+// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 290, 280, 220); senão CONFIG.META_DIA × dias úteis do período.
+// Ritmo ("meta até hoje") = arredonda(meta × dias úteis até hoje / total).
 // Dia útil: segunda a sexta, menos os feriados nacionais (Carnaval e Corpus Christi são ponto facultativo e contam como úteis).
 const METAS_MES = [
   ["validacao", "Enviadas para validação", "pastas que entraram em validação no mês"],
@@ -724,13 +755,13 @@ function renderMetaMes(d) {
   const c = d.mes || {}, tela = telas.indexOf($("#telaMes"));
   const hoje = new Date(Date.now() + desvio + BRT), dia = hoje.getUTCDate(), m0 = hoje.getUTCMonth();
   // início da contagem vem do banco: dia 1, ou depois dele no mês em que as metas começaram
-  const ini = /^\d{4}-\d{2}-\d{2}$/.test(c.ini || "") && +c.ini.slice(5, 7) === m0 + 1 ? +c.ini.slice(8, 10) : 1;
-  const uteis = diasUteis(hoje.getUTCFullYear(), m0).filter((x) => x >= ini), total = uteis.length;
+  const per = periodoMeta(d, c.ini && +c.ini.slice(5, 7) === m0 + 1 ? c.ini : null);
+  const ini = per.ini, uteis = per.uteis, total = per.total;
   const ateHoje = uteis.filter((x) => x <= dia).length, restam = uteis.filter((x) => x >= dia).length;
   let batidas = 0;
   $("#mmCols").innerHTML = METAS_MES.map(([k, rot, desc]) => {
-    const meta = CONFIG.META_DIA[k] * total, n = c[k] || 0, ok = n >= meta;
-    const esperado = CONFIG.META_DIA[k] * ateHoje, dif = n - esperado;
+    const meta = metaDoMes(per.ano, per.m0, total, k), n = c[k] || 0, ok = n >= meta;
+    const esperado = Math.round(meta * ateHoje / Math.max(1, total)), dif = n - esperado;
     if (ok) batidas++;
     const porDia = Math.ceil((meta - n) / Math.max(1, restam));
     const falta = ok ? (n > meta ? `<b>${int(n - meta)}</b> acima da meta` : "Meta batida")
@@ -750,7 +781,7 @@ function renderMetaMes(d) {
   $("#mmDias").innerHTML = restam ? `${restam === 1 ? "Resta" : "Restam"} <b class="num">${restam}</b> ${restam === 1 ? "dia útil" : "dias úteis"} de ${total}` : "Fim dos dias úteis do mês";
   // comemora quando uma meta do mês é batida com o painel aberto, uma vez por mês e por meta
   for (const [k, rot] of METAS_MES) {
-    const meta = CONFIG.META_DIA[k] * total, n = c[k] || 0, chave = "mm:" + (c.ini || "") + ":" + k;
+    const meta = metaDoMes(per.ano, per.m0, total, k), n = c[k] || 0, chave = "mm:" + (c.ini || "") + ":" + k;
     if (n >= meta && mmUltimo[k] != null && mmUltimo[k] < meta && store.get("civ_mm_" + k, null) !== chave) {
       store.set("civ_mm_" + k, chave);
       mostrar(tela); bloqueio = Date.now() + 15000;
