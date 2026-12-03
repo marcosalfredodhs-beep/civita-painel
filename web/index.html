@@ -439,10 +439,10 @@ const CONFIG = {
   // PROVISÓRIO: meta do dia (aba Meta do dia), usada nos meses sem entrada em META_MES.
   // Nesses meses, a meta do mês (aba Meta do mês) é META_DIA vezes os dias úteis (seg a sex, sem feriados nacionais).
   META_DIA: { validacao: 14, oferta: 12, pagas: 10 },
-  // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 280 e 220 (ok do Flávio em 03/12).
-  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 13, 13 e 10).
+  // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 250 e 220 (ajuste do Flávio em 03/12, ofertadas 250).
+  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 13, 11 e 10).
   // O ritmo ("meta até hoje") fica proporcional à meta do mês: arredonda meta * dias úteis até hoje / total.
-  META_MES: { "2026-12": { validacao: 290, oferta: 280, pagas: 220 } },
+  META_MES: { "2026-12": { validacao: 290, oferta: 250, pagas: 220 } },
 };
 // =================================================
 
@@ -725,7 +725,7 @@ function renderMetaDia(d) {
 }
 // ---------- meta do mês ----------
 // Mesmas contagens da meta do dia, somadas desde o início do mês (d.mes.ini; em nov/2026, desde 23/11).
-// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 290, 280, 220); senão CONFIG.META_DIA × dias úteis do período.
+// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 290, 250, 220); senão CONFIG.META_DIA × dias úteis do período.
 // Ritmo ("meta até hoje") = arredonda(meta × dias úteis até hoje / total).
 // Dia útil: segunda a sexta, menos os feriados nacionais (Carnaval e Corpus Christi são ponto facultativo e contam como úteis).
 const METAS_MES = [
