@@ -352,8 +352,8 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
       <div class="kpi" id="vDocs"><div class="rot">Docs coletados</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi" id="vProd"><div class="rot">Em produção</div><div class="val num">—</div><div class="sec">pastas em coleta agora</div></div>
       <div class="kpi" id="vPastaDoc"><div class="rot">Pastas c/ documento</div><div class="val num">—</div><div class="sec">1º documento na semana</div></div>
-      <div class="kpi" id="vProduzidas"><div class="rot">Pastas produzidas</div><div class="val num">—</div><div class="meta"></div></div>
-      <div class="kpi laranja" id="vVendidas"><div class="rot">Pastas vendidas</div><div class="val num">—</div><div class="meta"></div></div>
+      <div class="kpi" id="vProduzidas"><div class="rot">Produzidas hoje</div><div class="val num">—</div><div class="meta"></div></div>
+      <div class="kpi laranja" id="vVendidas"><div class="rot">Vendidas hoje</div><div class="val num">—</div><div class="meta"></div></div>
     </div>
     <div class="painel">
       <h2>Vendedores <small>ordenado por pastas vendidas</small></h2>
@@ -441,7 +441,7 @@ const CONFIG = {
   META_DIA: { validacao: 14, oferta: 12, pagas: 10 },
   // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 250 e 220 (ajuste do Flávio em 03/12, ofertadas 250).
   // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 13, 11 e 10).
-  // O ritmo ("meta até hoje") fica proporcional à meta do mês: arredonda meta * dias úteis até hoje / total.
+  // O ritmo olha para ontem (metaHoje): feito até ontem contra arredonda(meta * dias úteis antes de hoje / total). Atrás do ritmo, a meta de hoje sobe para recuperar.
   META_MES: { "2026-12": { validacao: 290, oferta: 250, pagas: 220 } },
 };
 // =================================================
@@ -616,9 +616,9 @@ function kpi(id, valor, fmt = fmtInt, sec) {
   const c = $("#" + id); anima($(".val", c), valor ?? 0, fmt);
   if (sec !== undefined) $(".sec b", c).textContent = sec;
 }
-function metaBar(id, valor, meta) {
+function metaBar(id, valor, meta, rotulo = "Meta") {
   const m = $(".meta", $("#" + id)); if (!m) return;
-  m.innerHTML = meta ? `<div class="trilho"><i style="width:${Math.min(100, (valor / meta) * 100)}%"></i></div><div class="txt">Meta ${int(meta)} · ${pct(valor / meta)}</div>` : `<div class="txt">Meta a definir</div>`;
+  m.innerHTML = meta ? `<div class="trilho"><i style="width:${Math.min(100, (valor / meta) * 100)}%"></i></div><div class="txt">${rotulo} ${int(meta)} · ${pct(valor / meta)}</div>` : `<div class="txt">Meta a definir</div>`;
 }
 
 // ---------- render ----------
@@ -649,8 +649,11 @@ function renderVendas(d) {
   kpi("vPastaDoc", f.pastas_com_doc);
   kpi("vDocs", f.docs); metaBar("vDocs", f.docs, M.docs);
   kpi("vProd", f.em_producao);
-  kpi("vProduzidas", f.produzidas); metaBar("vProduzidas", f.produzidas, M.produzidas);
-  kpi("vVendidas", f.pagas); metaBar("vVendidas", f.pagas, M.vendidas);
+  // 04/12/2026: produzidas (= ofertadas) e vendidas (= pagas) mostram o dia de hoje contra a meta do dia,
+  // a mesma da aba Meta do dia (com a recuperação do atraso). SQL e docs seguem na semana, sem meta.
+  const mo = metaHoje(d, "oferta"), mp = metaHoje(d, "pagas");
+  kpi("vProduzidas", mo.hoje); metaBar("vProduzidas", mo.hoje, mo.meta, "Meta do dia");
+  kpi("vVendidas", mp.hoje); metaBar("vVendidas", mp.hoje, mp.meta, "Meta do dia");
   const z = (n) => (n ? int(n) : `<span class="zero">0</span>`);
   $("#tbVend").innerHTML = v.map((s, i) => `<tr class="${i === 0 && s.vendidas ? "top1" : ""}">
     <td><span class="nome">${avatar(s)}${esc(primeiroNome(s.nome))}</span></td>
@@ -686,6 +689,28 @@ function periodoMeta(d, diaCampanha) {
   const uteis = diasUteis(ano, m0).filter((x) => x >= ini);
   return { ano, m0, ini, uteis, total: uteis.length };
 }
+// Meta de hoje com recuperação e ritmo olhando para ontem (pedido de 04/12/2026).
+// Feito até ontem = contagem do mês menos a de hoje. Meta até ontem = arredonda(meta do mês × dias úteis antes de hoje / total).
+// Atrás do ritmo: a meta de hoje vira o que falta para a meta do mês dividido pelos dias úteis que restam, contando hoje
+// (arredondado para cima), nunca abaixo da meta normal do dia. No ritmo ou à frente: a meta normal do dia.
+function metaHoje(d, k) {
+  const c = d.campanha || {}, mes = d.mes || {}, p = periodoMeta(d, c.dia);
+  const hojeDia = /^\d{4}-\d{2}-\d{2}$/.test(c.dia || "") ? +c.dia.slice(8, 10) : new Date(Date.now() + desvio + BRT).getUTCDate();
+  const metaMes = metaDoMes(p.ano, p.m0, p.total, k), base = metaDoDia(p.ano, p.m0, p.total, k);
+  const hoje = c[k] || 0, ateOntem = Math.max(0, (mes[k] || 0) - hoje);
+  const uteisOntem = p.uteis.filter((x) => x < hojeDia).length, restam = p.uteis.filter((x) => x >= hojeDia).length;
+  const esperado = Math.round((metaMes * uteisOntem) / Math.max(1, p.total)), dif = ateOntem - esperado;
+  const recupera = Math.ceil(Math.max(0, metaMes - ateOntem) / Math.max(1, restam));
+  const meta = dif < 0 ? Math.max(base, recupera) : base;
+  return { meta, base, hoje, ateOntem, esperado, dif, temOntem: uteisOntem > 0, metaMes, restam, p };
+}
+// frase do ritmo até ontem, usada nas telas Meta do dia e Meta do mês
+function ritmoOntem(r) {
+  if (!r.temOntem) return "";
+  return r.dif === 0 ? `<div class="mm-ritmo frente">Até ontem: no ritmo</div>`
+    : r.dif > 0 ? `<div class="mm-ritmo frente">Até ontem: ${int(r.dif)} à frente do ritmo</div>`
+    : `<div class="mm-ritmo atras">Até ontem: ${int(-r.dif)} atrás do ritmo</div>`;
+}
 
 // ---------- meta do dia ----------
 // Conta o que aconteceu hoje (horário de São Paulo): pasta que entrou em validação pela 1ª vez (sem reprovadas),
@@ -701,20 +726,21 @@ function renderMetaDia(d) {
   const p = periodoMeta(d, c.dia);
   let batidas = 0;
   $("#mdCols").innerHTML = METAS_DIA.map(([k, rot, desc]) => {
-    const meta = metaDoDia(p.ano, p.m0, p.total, k), n = c[k] || 0, ok = n >= meta;
+    const r = metaHoje(d, k), meta = r.meta, n = r.hoje, ok = n >= meta;
     if (ok) batidas++;
     const falta = ok ? (n > meta ? `<b>${n - meta}</b> acima da meta` : "Meta batida") : `Faltam <b>${meta - n}</b> ${meta - n === 1 ? "pasta" : "pastas"}`;
+    const extra = meta > r.base ? `<div class="md-desc" style="margin-bottom:.5em">meta normal ${r.base} · +${meta - r.base} para recuperar</div>` : "";
     return `<div class="md-col${ok ? " ok" : ""}"><div class="md-rot">${rot}</div><div class="md-desc">${desc}</div>
       <div class="md-num num"><b>${int(n)}</b><span>/${meta}</span></div>
       <div class="md-blocos" style="grid-template-columns:repeat(${meta},1fr)">${Array.from({ length: meta }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>
-      <div class="md-falta">${falta}</div></div>`;
+      ${ritmoOntem(r)}${extra}<div class="md-falta">${falta}</div></div>`;
   }).join("");
   $("#mdTag").classList.toggle("ok", batidas === METAS_DIA.length);
   $("#mdTag").textContent = batidas === METAS_DIA.length ? "Meta do dia batida" : "Meta do dia";
   $("#mdResumo").textContent = `${batidas} de ${METAS_DIA.length} metas batidas`;
   // comemora quando uma meta é batida com o painel aberto (de "abaixo" para "batida"), uma vez por dia e por meta
   for (const [k, rot] of METAS_DIA) {
-    const meta = metaDoDia(p.ano, p.m0, p.total, k), n = c[k] || 0, chave = "md:" + (c.dia || "") + ":" + k;
+    const meta = metaHoje(d, k).meta, n = c[k] || 0, chave = "md:" + (c.dia || "") + ":" + k;
     if (n >= meta && mdUltimo[k] != null && mdUltimo[k] < meta && store.get("civ_md_" + k, null) !== chave) {
       store.set("civ_md_" + k, chave);
       mostrar(tela); bloqueio = Date.now() + 15000;
@@ -726,7 +752,7 @@ function renderMetaDia(d) {
 // ---------- meta do mês ----------
 // Mesmas contagens da meta do dia, somadas desde o início do mês (d.mes.ini; em nov/2026, desde 23/11).
 // Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 290, 250, 220); senão CONFIG.META_DIA × dias úteis do período.
-// Ritmo ("meta até hoje") = arredonda(meta × dias úteis até hoje / total).
+// Ritmo ("meta até ontem") = arredonda(meta × dias úteis antes de hoje / total), comparado com o feito até ontem (metaHoje).
 // Dia útil: segunda a sexta, menos os feriados nacionais (Carnaval e Corpus Christi são ponto facultativo e contam como úteis).
 const METAS_MES = [
   ["validacao", "Enviadas para validação", "pastas que entraram em validação no mês"],
@@ -757,21 +783,20 @@ function renderMetaMes(d) {
   // início da contagem vem do banco: dia 1, ou depois dele no mês em que as metas começaram
   const per = periodoMeta(d, c.ini && +c.ini.slice(5, 7) === m0 + 1 ? c.ini : null);
   const ini = per.ini, uteis = per.uteis, total = per.total;
-  const ateHoje = uteis.filter((x) => x <= dia).length, restam = uteis.filter((x) => x >= dia).length;
+  const restam = uteis.filter((x) => x >= dia).length;
   let batidas = 0;
   $("#mmCols").innerHTML = METAS_MES.map(([k, rot, desc]) => {
     const meta = metaDoMes(per.ano, per.m0, total, k), n = c[k] || 0, ok = n >= meta;
-    const esperado = Math.round(meta * ateHoje / Math.max(1, total)), dif = n - esperado;
+    // ritmo olhando para ontem (metaHoje): feito até ontem contra a meta até ontem
+    const r = metaHoje(d, k), esperado = r.esperado;
     if (ok) batidas++;
-    const porDia = Math.ceil((meta - n) / Math.max(1, restam));
     const falta = ok ? (n > meta ? `<b>${int(n - meta)}</b> acima da meta` : "Meta batida")
-      : `Faltam <b>${int(meta - n)}</b> · <b>${int(porDia)}</b> por dia útil`;
-    const ritmo = ok ? "" : dif === 0 ? `<div class="mm-ritmo frente">No ritmo da meta</div>` : dif > 0 ? `<div class="mm-ritmo frente">${int(dif)} à frente do ritmo</div>`
-      : `<div class="mm-ritmo atras">${int(-dif)} atrás do ritmo</div>`;
+      : `Faltam <b>${int(meta - n)}</b> · meta de hoje <b>${int(r.meta)}</b>`;
+    const ritmo = ok ? "" : ritmoOntem(r);
     return `<div class="md-col${ok ? " ok" : ""}"><div class="md-rot">${rot}</div><div class="md-desc">${desc}</div>
       <div class="md-num num"><b>${int(n)}</b><span>/${int(meta)}</span></div>
       <div class="mm-barra"><i style="width:${Math.min(100, (n / meta) * 100)}%"></i>
-        <div class="mm-marca${esperado / meta > .75 ? " dir" : esperado / meta < .25 ? " esq" : ""}" style="left:${Math.min(100, (esperado / meta) * 100)}%"><span>meta até hoje: ${int(esperado)}</span></div></div>
+        <div class="mm-marca${esperado / meta > .75 ? " dir" : esperado / meta < .25 ? " esq" : ""}" style="left:${Math.min(100, (esperado / meta) * 100)}%"><span>meta até ontem: ${int(esperado)}</span></div></div>
       ${ritmo}<div class="md-falta">${falta}</div></div>`;
   }).join("");
   $("#mmTag").classList.toggle("ok", batidas === METAS_MES.length);
