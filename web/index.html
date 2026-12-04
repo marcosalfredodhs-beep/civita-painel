@@ -146,6 +146,8 @@ td .nome{display:flex;align-items:center;gap:.7em;font-weight:700}
 .sq tr.sub td:first-child small{font-weight:400;color:var(--muted);font-size:.7em;margin-left:.3em}
 .sq tr.sub td{border-top:2px solid rgba(255,255,255,.35);font-weight:800;background:rgba(255,255,255,.05)}
 .sq .fut{color:rgba(255,255,255,.18)}
+.placar h2{flex-wrap:wrap;gap:.1em .6em}
+.placar .nota{color:var(--muted);font-size:.8em;margin:-.45em .4em .5em;line-height:1.25}
 .placar .lin{display:grid;grid-template-columns:2.2em 1fr 5em;gap:.8em;align-items:center;padding:.55em .6em;border-top:1px solid var(--line)}
 .placar .lin:first-of-type{border-top:0}
 .papel-leg i{display:inline-flex;align-items:center;justify-content:center;width:1.4em;height:1.4em;border-radius:50%;font-style:normal;font-weight:800;margin:0 .2em 0 .5em}
@@ -880,7 +882,8 @@ function renderSquads(d) {
       </tbody></table></div>`;
   });
   const p = sq.programa || {};
-  tabelas.push(`<div class="painel placar"><h2>Placar <small>${p.inicio ? `mês · ${dd(p.inicio)} a ${dd(p.fim)} · ` : ""}<span class="papel-leg"><i class="c">C</i> capitão <i class="k">★</i> craque</span></small></h2>
+  tabelas.push(`<div class="painel placar"><h2 title="Pastas que passaram da Validação para Ofertada, contadas no dia em que entraram em validação">Pastas aprovadas na validação <small>${p.inicio ? `mês · ${dd(p.inicio)} a ${dd(p.fim)} · ` : ""}<span class="papel-leg"><i class="c">C</i> capitão <i class="k">★</i> craque</span></small></h2>
+    <p class="nota">passaram da Validação para Ofertada, contadas no dia em que entraram em validação</p>
     ${ord.map((e) => { const t = total(e), h = doDia(e), M = metaMes(e);
       return `<div class="lin ${pos.get(e) === 1 && t ? "p1" : ""}"><span class="pos">${pos.get(e)}º</span>
       <span class="eq">${titulo(e)}<small>${h == null ? "" : `hoje ${int(h)} de ${e.meta_dia} · `}mês ${int(t)} de ${M}</small>
