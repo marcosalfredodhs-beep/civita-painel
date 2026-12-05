@@ -34,6 +34,7 @@ As telas alternam a cada 30 s. Parâmetros: `?rotacao=60` (segundos por tela), `
 | Documento coletado | 1º arquivo de cada um dos 8 grupos da pasta (`pasta_doc_leituras`) |
 | Pasta finalizada | os 8 grupos coletados |
 | Pasta produzida | entrou em "Ofertada ao escritório" |
+| Enviada para validação (Meta do dia, Meta do mês, Squads) | 1ª entrada do negócio em "Validação pasta", venha de onde vier, lida de `public.vw_primeira_entrada_validacao` (CRM, migration `20261205213000`). Retorno de pendência e reentrada não contam; reprovadas (perdidas sem nunca ter sido ofertadas), excluídas e mescladas ficam fora. Squads: só as que chegaram a ser ofertadas e não foram perdidas |
 | Pasta vendida | `pedido_itens.pago_em` |
 | Comissão gerada | R$ 80 por pasta vendida na semana |
 | Comissão paga | `comissao_pasta_titulos.pago_em` |
@@ -53,6 +54,8 @@ Cada evento novo das últimas 48 h vira aviso com foto da pessoa, som, confete e
 ## Deploy
 
 A página publica sozinha: a Vercel (projeto `civita-painel`) está ligada a este repositório e cada push na branch `main` vai ao ar em dash.atticus.ag em cerca de 1 minuto (Root Directory = `web`). Outras branches geram um link de prévia.
+
+A Edge Function depende da view `public.vw_primeira_entrada_validacao` do CRM: a migration `20261205213000_primeira_entrada_validacao.sql` tem de estar aplicada ANTES de publicar a função.
 
 A Edge Function é publicada no projeto Supabase `thqrvqqdowfiunffhclj` com o nome `civita-dashboard` (`index.ts` + `query.sql.ts`).
 Para a frequência da Meta, cadastrar o secret `META_TOKEN` nas Edge Functions do projeto.
