@@ -718,10 +718,10 @@ function ritmoOntem(r) {
 }
 
 // ---------- meta do dia ----------
-// Conta o que aconteceu hoje (horário de São Paulo): pasta que entrou em validação pela 1ª vez (sem reprovadas),
+// Conta o que aconteceu hoje (horário de São Paulo): pasta com a 1ª entrada em Validação pasta (retorno de pendência e reprovadas não contam),
 // pasta ofertada a escritório pela 1ª vez e pasta paga. As metas vêm de metaDoDia (META_MES/úteis em dez/2026; senão META_DIA).
 const METAS_DIA = [
-  ["validacao", "Enviadas para validação", "pastas que entraram em validação hoje"],
+  ["validacao", "Enviadas para validação", "1ª entrada em Validação pasta hoje (retorno de pendência e reprovadas não contam)"],
   ["oferta", "Ofertadas", "pastas ofertadas a escritórios hoje"],
   ["pagas", "Pagas", "pastas pagas hoje"],
 ];
@@ -760,7 +760,7 @@ function renderMetaDia(d) {
 // Ritmo ("meta até ontem") = arredonda(meta × dias úteis antes de hoje / total), comparado com o feito até ontem (metaHoje).
 // Dia útil: segunda a sexta, menos os feriados nacionais (Carnaval e Corpus Christi são ponto facultativo e contam como úteis).
 const METAS_MES = [
-  ["validacao", "Enviadas para validação", "pastas que entraram em validação no mês"],
+  ["validacao", "Enviadas para validação", "1ª entrada em Validação pasta no mês (retorno de pendência e reprovadas não contam)"],
   ["oferta", "Ofertadas", "pastas ofertadas a escritórios no mês"],
   ["pagas", "Pagas", "pastas pagas no mês"],
 ];
@@ -828,7 +828,7 @@ function relogioMeta() {
 }
 
 function renderSquads(d) {
-  // Pastas aprovadas: negócio que entrou na etapa "Validação pasta", chegou a ser ofertado e não foi perdido. Conta no dia em que entrou em validação.
+  // Pastas aprovadas: negócio com a 1ª entrada em "Validação pasta" (retorno de pendência não conta), chegou a ser ofertado e não foi perdido. Conta no dia em que entrou em validação.
   // Período: o mês corrente (novembro/2026 só a partir de 23/11). As colunas agrupam os dias por semana (segunda a domingo,
   // cortada no mês); a meta da semana e a do mês são a meta por dia do squad vezes os dias úteis do período.
   const sq = d.squads || {}, dias = sq.dias || [], eqs = sq.equipes || [];

@@ -7,6 +7,10 @@
 //   Qualificação (funil.sql): entrou na etapa "Qualificação".
 //   Roleta: roleta_pastas (1 linha por pasta paga) e roleta_giros (premiações), via roleta_sincronizar() no pg_cron.
 //           Prêmio com pastas_minimas (ex.: Day off = 15) só sai a partir dessa qtd de pastas do vendedor na semana; peso = chance relativa.
+//   Validação pasta (Meta do dia, Meta do mês e Squads): 1ª entrada do negócio na etapa, venha de onde vier, lida de
+//                  public.vw_primeira_entrada_validacao (migration 20261205213000 do CRM, que tem de estar aplicada antes).
+//                  Retorno de pendência e reentrada não contam; reprovadas (perdidas sem nunca ter sido ofertadas),
+//                  excluídas e mescladas ficam fora. Decisão do Flávio de 05/12/2026 (1b, 2b, 3a).
 //   Documento coletado: 1º arquivo de cada um dos 8 grupos da pasta (pasta_doc_leituras), sem Kit Contratos / Outros anexos.
 //   Pasta finalizada: os 8 grupos coletados. Pasta produzida: entrou em "Ofertada ao escritório".
 //   Pasta vendida/paga: pedido_itens com pago_em (origem_deal_id = negócio da Civita).
@@ -118,9 +122,9 @@ sel as (
 -- ===== Squads: equipes do programa vigente (ou do mais recente), contadas no mês corrente =====
 -- 02/12/2026: o ranking soma o mês todo (novembro só a partir de 23/11, quando começaram as metas). O programa
 -- só define as equipes, as pessoas e a meta por dia; o painel agrupa os dias por semana e calcula a meta do mês.
--- Pastas enviadas para validação = 1ª entrada do negócio na etapa "Validação pasta" (pipeline do programa), contada
--- no dia em que aconteceu e só se cair dentro do período; sem as reprovadas (negócio perdido); creditada ao dono atual
--- do negócio. Meta diária e semanal vêm do programa (squads_equipes.meta_dia x dias_meta).
+-- Pastas enviadas para validação = 1ª entrada do negócio em "Validação pasta" (vw_primeira_entrada_validacao, pipeline
+-- do programa), contada no dia em que aconteceu e só se cair dentro do período; retorno de pendência não conta; creditada
+-- ao dono atual do negócio. Meta diária e semanal vêm do programa (squads_equipes.meta_dia x dias_meta).
 -- Obs.: o relatório de squads do Vertto conta outra etapa ("Ofertada ao escritório", com reprovadas).
 -- Docs = arquivos dos 8 grupos da pasta (pasta_doc_leituras) no período, creditados ao dono do negócio (só informativo).
 -- Uma pessoa pode ter mais de um cadastro (squads_membros).
@@ -158,15 +162,14 @@ sq_mes as (
   where a.org_id = '1bbd937b-a69c-4e34-8a2a-fb00c07bbd93' and length(regexp_replace(a.phone, '[^0-9]', '', 'g')) >= 8
 ), sq_pa as materialized (
   select pe.id pessoa_id, pe.equipe_id, (f.em at time zone 'America/Sao_Paulo')::date dia
-  from (select h.deal_id, min(h.entered_at) em
-        from deal_stage_history h join stages s on s.id = h.stage_id, sq_prog sp, k
-        where h.org_id = k.org and s.pipeline_id = sp.pipeline_id and s.name = 'Validação pasta'
-        group by 1) f
+  from (select v.deal_id, v.entrou_em em
+        from public.vw_primeira_entrada_validacao v join stages s on s.id = v.stage_id, sq_prog sp, k
+        where v.org_id = k.org and s.pipeline_id = sp.pipeline_id
+          -- só pastas aprovadas: chegaram a ser ofertadas (e por isso não são reprovadas)
+          and v.ofertada and not v.reprovada) f
   join sq_prog sp on f.em >= sp.ini_ts and f.em < sp.fim_ts
-  -- só pastas aprovadas e vivas: passaram da validação, chegaram a ser ofertadas e não foram perdidas.
-  -- Contam no dia em que entraram em validação.
+  -- só pastas vivas: não foram perdidas depois. Contam no dia em que entraram em validação.
   join deals d on d.id = f.deal_id and d.deleted_at is null and d.status is distinct from 'lost'
-   and exists (select 1 from deal_stage_history o, k where o.deal_id = d.id and o.stage_id = k.ofertada)
   join squads_membros m on m.programa_id = sp.id and m.user_id = d.owner_id
   join sq_pes pe on pe.id = m.pessoa_id
   left join leads l on l.id = d.lead_id
@@ -196,22 +199,29 @@ giros as (
   group by 1
 ),
 -- ===== Meta do dia (dia corrente, horário de São Paulo; sai no JSON como "campanha") =====
--- validação: pastas com a 1ª entrada em "Validação pasta" hoje (cp_hoje), sem reprovadas;
+-- validação: pastas com a 1ª entrada em "Validação pasta" hoje (cp_hoje, da vw_primeira_entrada_validacao), sem reprovadas;
 -- oferta: pastas com a 1ª entrada em "Ofertada ao escritório" hoje; pagas: pastas pagas hoje;
 -- aceitas: das produzidas hoje, as ofertadas e aceitas pelo escritório hoje (vw_originacao_ofertas), sem ofertas canceladas.
 cp_dia as (
   select (now() at time zone 'America/Sao_Paulo')::date dia,
          ((now() at time zone 'America/Sao_Paulo')::date)::timestamp at time zone 'America/Sao_Paulo' ini_ts
 ), cp_ent as materialized (
+  -- 1ª entrada em "Ofertada ao escritório"
   select h.deal_id, h.stage_id, min(h.entered_at) em
   from deal_stage_history h, k
-  where h.org_id = k.org and h.stage_id in ('4e5aa8f1-6093-4e56-8524-dc101c62a2fc'::uuid, k.ofertada)
+  where h.org_id = k.org and h.stage_id = k.ofertada
   group by 1, 2
+),
+cp_val as materialized (
+  -- 1ª entrada em "Validação pasta" (fonte única do CRM): sem reprovadas, sem excluídas/mescladas
+  select v.deal_id, v.entrou_em em
+  from public.vw_primeira_entrada_validacao v, k
+  where v.org_id = k.org and not v.reprovada
 ),
 cp_hoje as materialized (
   select e.deal_id
-  from cp_ent e join deals d on d.id = e.deal_id and d.deleted_at is null, cp_dia
-  where e.stage_id = '4e5aa8f1-6093-4e56-8524-dc101c62a2fc' and e.em >= cp_dia.ini_ts
+  from cp_val e, cp_dia
+  where e.em >= cp_dia.ini_ts
 ),
 -- ===== Meta do mês (mês corrente, horário de São Paulo; mesmas regras da Meta do dia) =====
 -- As metas começaram em 23/11/2026: novembro conta só a partir desse dia; os meses seguintes, desde o dia 1.
@@ -298,8 +308,8 @@ select json_build_object(
   ),
   'campanha', json_build_object(
     'dia', (select dia from cp_dia),
-    -- validação: tira só as pastas perdidas que nunca foram ofertadas (reprovadas); perdida depois da oferta continua contando
-    'validacao', (select count(*) from cp_hoje h join deals d on d.id = h.deal_id and (d.status is distinct from 'lost' or exists (select 1 from cp_ent o, k where o.deal_id = d.id and o.stage_id = k.ofertada))),
+    -- validação: cp_hoje já vem sem as reprovadas (perdidas que nunca foram ofertadas); perdida depois da oferta continua contando
+    'validacao', (select count(*) from cp_hoje),
     'oferta', (select count(*) from cp_ent e join deals d on d.id = e.deal_id and d.deleted_at is null, cp_dia, k
                where e.stage_id = k.ofertada and e.em >= cp_dia.ini_ts),
     'pagas', (select count(*) from pag, cp_dia where pag.pago_em >= cp_dia.ini_ts),
@@ -309,8 +319,7 @@ select json_build_object(
   ),
   'mes', json_build_object(
     'ini', (select ini from cm),
-    'validacao', (select count(*) from cp_ent e join deals d on d.id = e.deal_id and d.deleted_at is null and (d.status is distinct from 'lost' or exists (select 1 from cp_ent o, k where o.deal_id = d.id and o.stage_id = k.ofertada)), cm
-                  where e.stage_id = '4e5aa8f1-6093-4e56-8524-dc101c62a2fc' and e.em >= cm.ini_ts),
+    'validacao', (select count(*) from cp_val e, cm where e.em >= cm.ini_ts),
     'oferta', (select count(*) from cp_ent e join deals d on d.id = e.deal_id and d.deleted_at is null, cm, k
                where e.stage_id = k.ofertada and e.em >= cm.ini_ts),
     'pagas', (select count(*) from pag, cm where pag.pago_em >= cm.ini_ts)
