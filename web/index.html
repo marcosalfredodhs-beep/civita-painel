@@ -332,10 +332,11 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
 <main>
   <!-- TELA 1 · MARKETING -->
   <section class="tela on" data-titulo="Marketing">
-    <div class="kpis k4">
+    <div class="kpis k5">
+      <div class="kpi" id="kInvest"><div class="rot">Total investido</div><div class="val num">—</div><div class="sec">Por vendida <b class="num">—</b></div></div>
       <div class="kpi" id="kLeads"><div class="rot">Leads (Meta)</div><div class="val num">—</div><div class="sec">CPL <b class="num">—</b></div></div>
       <div class="kpi" id="kMql"><div class="rot">MQL</div><div class="val num">—</div><div class="sec">Custo por MQL <b class="num">—</b></div></div>
-      <div class="kpi laranja" id="kConv"><div class="rot">Conversão lead → MQL</div><div class="val num">—</div><div class="sec">Investimento <b class="num">—</b></div></div>
+      <div class="kpi laranja" id="kConv"><div class="rot">Leads → MQL</div><div class="val num">—</div><div class="sec">Pastas vendidas <b class="num">—</b></div></div>
       <div class="kpi" id="kFreq"><div class="rot">Frequência</div><div class="val num">—</div><div class="sec">CTR <b class="num">—</b></div></div>
     </div>
     <div class="painel">
@@ -629,9 +630,11 @@ const P = (uid) => pessoas[uid] || { nome: "Sem responsável" };
 
 function renderMarketing(d) {
   const m = d.mkt, meta = d.meta || {};
+  const vendidas = d.ads.reduce((s, a) => s + (+a.vendidas || 0), 0);
+  kpi("kInvest", m.spend, brl, brl(div(m.spend, vendidas)));
   kpi("kLeads", m.leads, fmtInt, brl(div(m.spend, m.leads)));
   kpi("kMql", m.mql, fmtInt, brl(div(m.spend, m.mql)));
-  kpi("kConv", (div(m.mql, m.leads) ?? 0) * 100, (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%", brl(m.spend));
+  kpi("kConv", (div(m.mql, m.leads) ?? 0) * 100, (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%", int(vendidas));
   const ctr = div(m.clk, m.imp);
   if (meta.ok) kpi("kFreq", meta.frequency, (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), pct(ctr));
   else { $("#kFreq .val").innerHTML = `—<div class="aviso">aguardando conexão com a Meta</div>`; $("#kFreq .sec b").textContent = pct(ctr); }
