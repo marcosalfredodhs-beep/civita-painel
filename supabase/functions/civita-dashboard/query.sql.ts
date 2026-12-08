@@ -1,5 +1,6 @@
 // Consulta única, somente leitura, que monta todos os dados do dashboard da Civita Auxílio.
-// Período: semana atual (segunda 00:00 até agora, horário de São Paulo).
+// Período: semana atual (segunda 00:00 até agora, horário de São Paulo) para Marketing e Roleta.
+// Aba Vendas (vendedores e funil): mês corrente desde o dia 1 (pedido de 08/12/2026), em p.mes_ts.
 // Regras (revisar quando chegarem as definições finais):
 //   MQL marketing: regra v2 do formulário (carteira assinada + sequela permanente + causada pelo acidente + dificulta o trabalho);
 //                  forms antigos sem essas perguntas: tem laudo. TROCAR pela regra do PDF quando chegar.
@@ -10,12 +11,14 @@
 //   Documento coletado: 1º arquivo de cada um dos 8 grupos da pasta (pasta_doc_leituras), sem Kit Contratos / Outros anexos.
 //   Pasta finalizada: os 8 grupos coletados. Pasta produzida: entrou em "Ofertada ao escritório".
 //   Pasta vendida/paga: pedido_itens com pago_em (origem_deal_id = negócio da Civita).
-//   Comissão gerada: R$ 80 por pasta vendida na semana (pastas vendidas x 80); o alerta de comissão gerada sai junto com cada pasta paga;
+//   Comissão gerada: R$ 80 por pasta vendida no mês (pastas vendidas x 80); o alerta de comissão gerada sai junto com cada pasta paga;
 //                    comissão paga = comissao_pasta_titulos.pago_em (título pago ao vendedor).
 export const QUERY = /* sql */ `
 with p as (
   select (date_trunc('week', now() at time zone 'America/Sao_Paulo')) at time zone 'America/Sao_Paulo' ini_ts,
          (date_trunc('week', now() at time zone 'America/Sao_Paulo'))::date ini,
+         (date_trunc('month', now() at time zone 'America/Sao_Paulo')) at time zone 'America/Sao_Paulo' mes_ts,
+         (date_trunc('month', now() at time zone 'America/Sao_Paulo'))::date mes_ini,
          now() - interval '48 hours' alert_ts
 ), k as (
   select '1ae9d44a-5a9b-4c8b-b184-0f31e1ca3cfc'::uuid org,
@@ -36,7 +39,7 @@ with p as (
       and lower(btrim(rtrim(coalesce(cd.custom_data->>'essa_sequela_dificulta_ou_exige_mais_esforco_para_realizar_o_trabalho_que_voce_fazia_na_epoca_do_acidente',''),'.'))) = 'sim'
     else lower(btrim(rtrim(coalesce(cd.custom_data->>'voce_ja_possui_laudo_medico_da_sequela',''),'.'))) = 'sim'
       or lower(btrim(rtrim(coalesce(cd.custom_data->>'lead_possui_exames',''),'.'))) = 'tenho' end mql
-  from cd, p where cd.created_at >= least(p.ini_ts, p.alert_ts)
+  from cd, p where cd.created_at >= least(p.ini_ts, p.mes_ts, p.alert_ts)
 ), ent as (
   select x.deal_id, x.stage_id, min(x.entered_at) em
   from deal_stage_log x, k
@@ -92,7 +95,7 @@ acc as (
 -- ===== Vendedores =====
 sel as (
   select cd.owner_id uid,
-    count(*) filter (where cd.created_at >= p.ini_ts) leads_rec,
+    count(*) filter (where cd.created_at >= p.mes_ts) leads_rec,
     count(*) filter (where cd.stage_id = any(k.abertos)) abertos,
     count(*) filter (where cd.stage_id = k.coleta) em_producao
   from cd, p, k where cd.owner_id is not null group by 1
@@ -100,11 +103,11 @@ sel as (
   select c.owner_id uid,
     count(*) filter (where e.stage_id = k.coleta) sql_vendas,
     count(*) filter (where e.stage_id = k.ofertada) produzidas
-  from ent e join cd c on c.id = e.deal_id, p, k where e.em >= p.ini_ts group by 1
+  from ent e join cd c on c.id = e.deal_id, p, k where e.em >= p.mes_ts group by 1
 ), sel_docs as (
-  select c.owner_id uid, count(*) docs from docs d join cd c on c.id = d.deal_id, p where d.em >= p.ini_ts group by 1
+  select c.owner_id uid, count(*) docs from docs d join cd c on c.id = d.deal_id, p where d.em >= p.mes_ts group by 1
 ), sel_pag as (
-  select c.owner_id uid, count(*) vendidas from pag join cd c on c.id = pag.deal_id, p where pag.pago_em >= p.ini_ts group by 1
+  select c.owner_id uid, count(*) vendidas from pag join cd c on c.id = pag.deal_id, p where pag.pago_em >= p.mes_ts group by 1
 ), sellers as (
   select s.uid, pr.full_name nome, pr.avatar_url foto, s.leads_rec, s.abertos,
     coalesce(e.sql_vendas,0) sql_vendas, coalesce(dc.docs,0) docs, s.em_producao,
@@ -246,6 +249,7 @@ alertas as (
 select json_build_object(
   'gerado_em', now(),
   'semana_ini', (select ini from p),
+  'vendas_ini', (select mes_ini from p),
   'mkt', json_build_object(
     'spend', (select coalesce(sum(spend),0) from ads),
     'imp', (select coalesce(sum(imp),0) from ads),
@@ -259,15 +263,15 @@ select json_build_object(
       'spend', round(ads.spend, 2), 'imp', ads.imp, 'clk', ads.clk, 'leads', ads.leads, 'mql', ads.mql, 'vendidas', ads.vendidas)
       order by ads.vendidas desc, ads.mql desc, ads.spend desc), '[]') from ads where ads.spend > 0 or ads.leads > 0 or ads.vendidas > 0),
   'funil', json_build_object(
-    'leads', (select count(*) from cd, p where cd.created_at >= p.ini_ts),
-    'mql', (select count(*) from mq, p where mq.mql and mq.created_at >= p.ini_ts),
-    'sql', (select count(*) from ent, p, k where ent.stage_id = k.qualif and ent.em >= p.ini_ts),
-    'coleta', (select count(*) from ent, p, k where ent.stage_id = k.coleta and ent.em >= p.ini_ts),
-    'docs', (select count(*) from docs, p where docs.em >= p.ini_ts),
-    'pastas_com_doc', (select count(*) from docs1, p where docs1.primeiro >= p.ini_ts),
-    'finalizadas', (select count(*) from pf, p where pf.em >= p.ini_ts),
-    'produzidas', (select count(*) from ent, p, k where ent.stage_id = k.ofertada and ent.em >= p.ini_ts),
-    'pagas', (select count(*) from pag, p where pag.pago_em >= p.ini_ts),
+    'leads', (select count(*) from cd, p where cd.created_at >= p.mes_ts),
+    'mql', (select count(*) from mq, p where mq.mql and mq.created_at >= p.mes_ts),
+    'sql', (select count(*) from ent, p, k where ent.stage_id = k.qualif and ent.em >= p.mes_ts),
+    'coleta', (select count(*) from ent, p, k where ent.stage_id = k.coleta and ent.em >= p.mes_ts),
+    'docs', (select count(*) from docs, p where docs.em >= p.mes_ts),
+    'pastas_com_doc', (select count(*) from docs1, p where docs1.primeiro >= p.mes_ts),
+    'finalizadas', (select count(*) from pf, p where pf.em >= p.mes_ts),
+    'produzidas', (select count(*) from ent, p, k where ent.stage_id = k.ofertada and ent.em >= p.mes_ts),
+    'pagas', (select count(*) from pag, p where pag.pago_em >= p.mes_ts),
     'em_producao', (select count(*) from cd, k where cd.stage_id = k.coleta)
   ),
   'vendedores', (select coalesce(json_agg(row_to_json(s) order by s.vendidas desc, s.produzidas desc, s.comissao desc, s.sql_vendas desc, s.leads_rec desc), '[]') from sellers s),

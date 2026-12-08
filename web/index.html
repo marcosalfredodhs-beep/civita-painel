@@ -349,12 +349,12 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
   </section>
 
   <!-- TELA 2 · VENDAS -->
-  <section class="tela" data-titulo="Vendas">
+  <section class="tela" data-titulo="Vendas" data-periodo="mes">
     <div class="kpis k6">
       <div class="kpi" id="vMql"><div class="rot">SQL</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi" id="vDocs"><div class="rot">Docs coletados</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi" id="vProd"><div class="rot">Em produção</div><div class="val num">—</div><div class="sec">pastas em coleta agora</div></div>
-      <div class="kpi" id="vPastaDoc"><div class="rot">Pastas c/ documento</div><div class="val num">—</div><div class="sec">1º documento na semana</div></div>
+      <div class="kpi" id="vPastaDoc"><div class="rot">Pastas c/ documento</div><div class="val num">—</div><div class="sec">1º documento no mês</div></div>
       <div class="kpi" id="vProduzidas"><div class="rot">Produzidas hoje</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi laranja" id="vVendidas"><div class="rot">Vendidas hoje</div><div class="val num">—</div><div class="meta"></div></div>
     </div>
@@ -368,7 +368,7 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
   </section>
 
   <!-- TELA 3 · PÓDIO DO MÊS -->
-  <section class="tela" data-titulo="Pódio do mês">
+  <section class="tela" data-titulo="Pódio do mês" data-periodo="mes">
     <div class="pm">
       <div class="painel pm-topo"><h2>Pódio do mês <small id="pmMes">pastas vendidas e comissão</small></h2><div class="podio" id="podio"></div></div>
       <div class="painel"><h2>Ranking geral do mês <small>do 4º lugar em diante</small></h2><div class="pm-rank" id="pmRank"></div></div>
@@ -397,7 +397,7 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
   </section>
 
   <!-- TELA 5 · SQUADS -->
-  <section class="tela" data-titulo="Pastas aprovadas na validação">
+  <section class="tela" data-titulo="Pastas aprovadas na validação" data-periodo="mes">
     <div class="squads" id="squads"></div>
   </section>
   <!-- TELA 5 · META DO DIA (metas em CONFIG.META_DIA, contagem do dia em São Paulo) -->
@@ -411,7 +411,7 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
     </div>
   </section>
   <!-- TELA 6 · META DO MÊS (meta do dia × dias úteis do mês, contagem do mês em São Paulo) -->
-  <section class="tela" id="telaMes" data-titulo="Meta do mês">
+  <section class="tela" id="telaMes" data-titulo="Meta do mês" data-periodo="mes">
     <div class="md mm">
       <div class="md-topo">
         <div><span class="md-tag" id="mmTag">Meta do mês</span><span class="md-resumo" id="mmResumo">—</span></div>
@@ -543,7 +543,14 @@ function mostrar(i, dir = 1) {
   telas.forEach((t, k) => t.classList.toggle("on", k === atual));
   document.querySelectorAll("#nav button").forEach((b, k) => { b.classList.toggle("on", k === atual); b.hidden = !visivel(k); });
   $("#tituloTela").innerHTML = telas[atual].dataset.titulo;
+  mostraPeriodo();
   ajustaTitulo();
+}
+// linha abaixo do título: telas com data-periodo="mes" mostram o mês; as outras, a semana
+const PERIODO = { semana: "", mes: "" };
+function mostraPeriodo() {
+  const t = PERIODO[telas[atual]?.dataset.periodo === "mes" ? "mes" : "semana"];
+  if (t) $("#periodo").textContent = t;
 }
 // título longo diminui a letra até caber numa linha (o cabeçalho tem altura fixa)
 function ajustaTitulo() {
@@ -655,7 +662,7 @@ function renderVendas(d) {
   kpi("vDocs", f.docs); metaBar("vDocs", f.docs, M.docs);
   kpi("vProd", f.em_producao);
   // 04/12/2026: produzidas (= ofertadas) e vendidas (= pagas) mostram o dia de hoje contra a meta do dia,
-  // a mesma da aba Meta do dia (com a recuperação do atraso). SQL e docs seguem na semana, sem meta.
+  // a mesma da aba Meta do dia (com a recuperação do atraso). SQL, docs e a tabela de vendedores contam o mês (desde 08/12/2026), sem meta.
   const mo = metaHoje(d, "oferta"), mp = metaHoje(d, "pagas");
   kpi("vProduzidas", mo.hoje); metaBar("vProduzidas", mo.hoje, mo.meta, "Meta do dia");
   kpi("vVendidas", mp.hoje); metaBar("vVendidas", mp.hoje, mp.meta, "Meta do dia");
@@ -1160,7 +1167,12 @@ async function carregar() {
     if (JSON.stringify(novosPremios) !== JSON.stringify(PREMIOS)) { PREMIOS = novosPremios; desenhaRoda(); }
     const ini = new Date(d.semana_ini + "T12:00:00"), fim = new Date(ini); fim.setDate(ini.getDate() + 6);
     const f = (x) => x.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-    $("#periodo").textContent = `Semana de ${f(ini)} a ${f(fim)} · segunda a domingo`;
+    PERIODO.semana = `Semana de ${f(ini)} a ${f(fim)} · segunda a domingo`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d.vendas_ini || "")) {
+      const mi = new Date(d.vendas_ini + "T12:00:00"), mf = new Date(mi.getFullYear(), mi.getMonth() + 1, 0, 12);
+      PERIODO.mes = `Mês de ${mi.toLocaleDateString("pt-BR", { month: "long" })} · ${f(mi)} a ${f(mf)}`;
+    } else PERIODO.mes = PERIODO.semana;
+    mostraPeriodo();
 
     const visto = store.get("civ_vistos", null), girosVistos = store.get("civ_giros", null);
     const primeira = visto === null;
