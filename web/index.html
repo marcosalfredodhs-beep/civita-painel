@@ -142,6 +142,7 @@ td .nome{display:flex;align-items:center;gap:.7em;font-weight:700}
 .sq th.hoje{background:var(--dory);color:#fff}
 .sq .tot{background:rgba(255,255,255,.06);font-weight:800}
 .sq .docs{color:var(--muted)}
+.sq .tot small.env{font-weight:400;color:var(--muted);font-size:.72em}
 .sq .meta-dia{font-weight:800} .sq .meta-dia small{font-weight:400;opacity:.6;font-size:.75em} .sq .meta-dia.ok{color:var(--ok)}
 .sq tr.sub td:first-child small{font-weight:400;color:var(--muted);font-size:.7em;margin-left:.3em}
 .sq tr.sub td{border-top:2px solid rgba(255,255,255,.35);font-weight:800;background:rgba(255,255,255,.05)}
@@ -301,7 +302,7 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
 .sq-nome small{font-size:1.1em}
 .sq-real small{font-size:.85em}
 .sq th{font-size:.85em;padding:.35em .1em}
-.sq th:first-child{width:39%}
+.sq th:first-child{width:39%} .sq tr.sub .meta-dia{font-size:.78em} .sq tr.sub .tot,.sq tr.sub .docs{font-size:1.1em}
 .sq td{font-size:1.35em;padding:.22em .1em}
 .sq .av{font-size:.5em}
 .sq .papel{font-size:.6em}
@@ -397,7 +398,7 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
   </section>
 
   <!-- TELA 5 · SQUADS -->
-  <section class="tela" data-titulo="Pastas aprovadas na validação" data-periodo="mes">
+  <section class="tela" data-titulo="Pastas enviadas e aprovadas na validação" data-periodo="mes">
     <div class="squads" id="squads"></div>
   </section>
   <!-- TELA 5 · META DO DIA (metas em CONFIG.META_DIA, contagem do dia em São Paulo) -->
@@ -429,7 +430,9 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
 <script>
 // ================= CONFIGURAÇÃO =================
 const CONFIG = {
-  API: "https://thqrvqqdowfiunffhclj.supabase.co/functions/v1/civita-dashboard",
+  // ?api= só vale no localhost (testar a consulta nova antes de publicar a função)
+  API: (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("api"))
+    || "https://thqrvqqdowfiunffhclj.supabase.co/functions/v1/civita-dashboard",
   // chave pública (anon) do projeto, usada só para chamar a função
   KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRocXJ2cXFkb3dmaXVuZmZoY2xqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTUwMzUxNzIsImV4cCI6MjA3MDYxMTE3Mn0.Z6bwZ-5P_0sdbhiyotGeYokS0FJR00fJa-VjIza402s",
   ATUALIZA_MS: (+new URLSearchParams(location.search).get("atualiza") || 300) * 1000, // padrão 5 min
@@ -835,7 +838,8 @@ function relogioMeta() {
 }
 
 function renderSquads(d) {
-  // Pastas aprovadas: negócio que entrou na etapa "Validação pasta", chegou a ser ofertado e não foi perdido. Conta no dia em que entrou em validação.
+  // 11/12/2026: enviadas = negócios que entraram na etapa "Validação pasta"; aprovadas = dessas, as que chegaram a ser ofertadas.
+  // As duas contam no dia em que a pasta entrou em validação, com perdidas e Apoio Justo. A meta e o ranking usam as aprovadas.
   // Período: o mês corrente (novembro/2026 só a partir de 23/11). As colunas agrupam os dias por semana (segunda a domingo,
   // cortada no mês); a meta da semana e a do mês são a meta por dia do squad vezes os dias úteis do período.
   const sq = d.squads || {}, dias = sq.dias || [], eqs = sq.equipes || [];
@@ -865,6 +869,7 @@ function renderSquads(d) {
   const titulo = (e) => `${esc(e.nome)}${capitao(e) ? ` · Capitão ${esc(primeiroNome(capitao(e).nome).split(" ")[0])}` : ""}`;
   const pastas = (e) => (e.por_dia || []).map((x) => x.pastas);
   const total = (e) => soma(pastas(e));
+  const enviadas = (e) => soma((e.por_dia || []).map((x) => x.enviadas));
   const doDia = (e) => (iHoje >= 0 ? e.por_dia[iHoje].pastas : null);
   // ranking pelo mês; empate divide a posição
   const ord = [...eqs].sort((a, b) => total(b) - total(a));
@@ -878,25 +883,25 @@ function renderSquads(d) {
     }).join("");
     return `<div class="painel sq">
       <div class="sq-topo">
-        <div class="sq-nome"><h2>${titulo(e)}</h2><small>${pos.get(e)}º no mês · <b>${int(t)}</b> de ${M}</small></div>
+        <div class="sq-nome"><h2>${titulo(e)}</h2><small>${pos.get(e)}º · <b>${int(t)}</b> aprovadas de ${M} · <b>${int(enviadas(e))}</b> enviadas</small></div>
         <div class="sq-real ${h != null && h >= e.meta_dia ? "ok" : pos.get(e) === 1 && t ? "lider" : ""}">${h == null ? `<b>${int(t)}</b><span>/${M}</span><small>no mês</small>` : `<b>${int(h)}</b><span>/${e.meta_dia}</span><small>hoje × meta</small>`}</div>
       </div>
       <div class="sq-barra" title="Mês: ${t} de ${M}"><i style="width:${M ? Math.min(100, (t / M) * 100) : 0}%"></i></div>
-      <table><thead><tr><th>Pessoa</th>${semanas.map((w) => `<th class="${cls(w)}">${dd(w.ini)}${w.fim !== w.ini ? `<small>a ${dd(w.fim)}</small>` : `<small>&nbsp;</small>`}</th>`).join("")}<th>Mês</th><th>Docs</th></tr></thead>
+      <table><thead><tr><th>Pessoa</th>${semanas.map((w) => `<th class="${cls(w)}">${dd(w.ini)}${w.fim !== w.ini ? `<small>a ${dd(w.fim)}</small>` : `<small>&nbsp;</small>`}</th>`).join("")}<th title="aprovadas / enviadas para validação no mês">Mês<small>aprov.</small><small>/env.</small></th><th>Docs</th></tr></thead>
       <tbody>${e.membros.map((m) => `<tr>
         <td><span class="nome">${avatar({ ...P(m.uid), nome: m.nome })}<span class="tx" title="${esc(m.nome)}">${esc(nomeSquad(m.nome, PAPEL[m.papel] ? 9 : 11))}</span>${PAPEL[m.papel] ? `<span class="papel ${m.papel}" title="${PAPEL[m.papel][1]}">${PAPEL[m.papel][0]}</span>` : ""}</span></td>
         ${semanas.map((w) => { const n = naSemana(m.dias, w); return `<td class="num ${cls(w)}">${w.futura ? `<span class="fut">·</span>` : n ? int(n) : zero}</td>`; }).join("")}
-        <td class="num tot">${soma(m.dias) ? int(soma(m.dias)) : zero}</td>
+        <td class="num tot">${soma(m.env || []) ? `${int(soma(m.dias))}<small class="env">/${int(soma(m.env))}</small>` : zero}</td>
         <td class="num docs">${m.docs ? int(m.docs) : zero}</td></tr>`).join("")}
-        <tr class="sub"><td>Squad <small>meta/semana</small></td>${sub}<td class="num tot">${int(t)}</td><td class="num docs">${int(soma(e.membros.map((m) => m.docs)))}</td></tr>
+        <tr class="sub"><td>Squad <small>aprov./meta</small></td>${sub}<td class="num tot">${int(t)}<small class="env">/${int(enviadas(e))}</small></td><td class="num docs">${int(soma(e.membros.map((m) => m.docs)))}</td></tr>
       </tbody></table></div>`;
   });
   const p = sq.programa || {};
-  tabelas.push(`<div class="painel placar"><h2 title="Pastas que passaram da Validação para Ofertada, contadas no dia em que entraram em validação">Pastas aprovadas na validação <small>${p.inicio ? `mês · ${dd(p.inicio)} a ${dd(p.fim)} · ` : ""}<span class="papel-leg"><i class="c">C</i> capitão <i class="k">★</i> craque</span></small></h2>
-    <p class="nota">passaram da Validação para Ofertada, contadas no dia em que entraram em validação</p>
+  tabelas.push(`<div class="painel placar"><h2 title="Enviadas: entraram em Validação. Aprovadas: dessas, as que chegaram a Ofertada">Pastas enviadas e aprovadas <small>${p.inicio ? `mês · ${dd(p.inicio)} a ${dd(p.fim)} · ` : ""}<span class="papel-leg"><i class="c">C</i> capitão <i class="k">★</i> craque</span></small></h2>
+    <p class="nota">enviadas: entraram em Validação · aprovadas: dessas, as que chegaram a Ofertada · meta vale para as aprovadas</p>
     ${ord.map((e) => { const t = total(e), h = doDia(e), M = metaMes(e);
       return `<div class="lin ${pos.get(e) === 1 && t ? "p1" : ""}"><span class="pos">${pos.get(e)}º</span>
-      <span class="eq">${titulo(e)}<small>${h == null ? "" : `hoje ${int(h)} de ${e.meta_dia} · `}mês ${int(t)} de ${M}</small>
+      <span class="eq">${titulo(e)}<small>${h == null ? "" : `hoje ${int(h)} de ${e.meta_dia} · `}mês ${int(t)} de ${M} · ${int(enviadas(e))} enviadas</small>
         <span class="trilho"><i style="width:${M ? Math.min(100, (t / M) * 100) : 0}%"></i><b style="left:${ritmo}%" title="ritmo esperado até hoje"></b></span></span>
       <span class="num">${int(t)}<small>de ${M}</small></span></div>`; }).join("")}</div>`);
   $("#squads").innerHTML = tabelas.join("");

@@ -121,9 +121,11 @@ sel as (
 -- ===== Squads: equipes do programa vigente (ou do mais recente), contadas no mês corrente =====
 -- 02/12/2026: o ranking soma o mês todo (novembro só a partir de 23/11, quando começaram as metas). O programa
 -- só define as equipes, as pessoas e a meta por dia; o painel agrupa os dias por semana e calcula a meta do mês.
--- Pastas enviadas para validação = 1ª entrada do negócio na etapa "Validação pasta" (pipeline do programa), contada
--- no dia em que aconteceu e só se cair dentro do período; sem as reprovadas (negócio perdido); creditada ao dono atual
--- do negócio. Meta diária e semanal vêm do programa (squads_equipes.meta_dia x dias_meta).
+-- 11/12/2026: duas contagens. Enviadas = 1ª entrada do negócio na etapa "Validação pasta" (pipeline do programa),
+-- contada no dia em que aconteceu e só se cair dentro do período. Aprovadas = das enviadas, as que chegaram a
+-- "Ofertada ao escritório" (contam no mesmo dia da entrada em validação). Pasta perdida depois continua contando e
+-- cliente da Apoio Justo também conta. Creditada ao dono atual do negócio. A meta (squads_equipes.meta_dia) vale
+-- para as aprovadas.
 -- Obs.: o relatório de squads do Vertto conta outra etapa ("Ofertada ao escritório", com reprovadas).
 -- Docs = arquivos dos 8 grupos da pasta (pasta_doc_leituras) no período, creditados ao dono do negócio (só informativo).
 -- Uma pessoa pode ter mais de um cadastro (squads_membros).
@@ -153,27 +155,17 @@ sq_mes as (
   where l.org_id = k.org and l.grupo is not null and l.grupo not in ('Kit Contratos','Outros anexos','Anexos avulsos')
     and l.created_at >= sp.ini_ts and l.created_at < sp.fim_ts
   group by 1, 2
-), sq_apoio as materialized (
-  -- 26/11/2026: pasta cujo cliente veio da Apoio Justo não conta nos squads. A origem não fica marcada no negócio;
-  -- vale o telefone (últimos 8 dígitos) do lead estar na base da org "Apoio Justo - Kateto".
-  select distinct right(regexp_replace(a.phone, '[^0-9]', '', 'g'), 8) tel
-  from leads a
-  where a.org_id = '1bbd937b-a69c-4e34-8a2a-fb00c07bbd93' and length(regexp_replace(a.phone, '[^0-9]', '', 'g')) >= 8
 ), sq_pa as materialized (
-  select pe.id pessoa_id, pe.equipe_id, (f.em at time zone 'America/Sao_Paulo')::date dia
+  select pe.id pessoa_id, pe.equipe_id, (f.em at time zone 'America/Sao_Paulo')::date dia,
+         exists (select 1 from deal_stage_history o, k where o.deal_id = d.id and o.stage_id = k.ofertada) aprovada
   from (select h.deal_id, min(h.entered_at) em
         from deal_stage_history h join stages s on s.id = h.stage_id, sq_prog sp, k
         where h.org_id = k.org and s.pipeline_id = sp.pipeline_id and s.name = 'Validação pasta'
         group by 1) f
   join sq_prog sp on f.em >= sp.ini_ts and f.em < sp.fim_ts
-  -- só pastas aprovadas e vivas: passaram da validação, chegaram a ser ofertadas e não foram perdidas.
-  -- Contam no dia em que entraram em validação.
-  join deals d on d.id = f.deal_id and d.deleted_at is null and d.status is distinct from 'lost'
-   and exists (select 1 from deal_stage_history o, k where o.deal_id = d.id and o.stage_id = k.ofertada)
+  join deals d on d.id = f.deal_id and d.deleted_at is null
   join squads_membros m on m.programa_id = sp.id and m.user_id = d.owner_id
   join sq_pes pe on pe.id = m.pessoa_id
-  left join leads l on l.id = d.lead_id
-  where not exists (select 1 from sq_apoio ap where ap.tel = right(regexp_replace(l.phone, '[^0-9]', '', 'g'), 8))
 ),
 -- ===== Pódio do mês (mês corrente, horário de São Paulo) =====
 -- Pastas vendidas = pedido_itens pagos no mês; comissão = R$ 80 por pasta vendida; produzidas = entraram em "Ofertada ao escritório" no mês.
@@ -290,10 +282,12 @@ select json_build_object(
         'nome', e.nome, 'meta_dia', e.meta_dia,
         'meta_semana', e.meta_dia * sp.dias_meta,
         'por_dia', (select json_agg(json_build_object(
-            'pastas', (select count(*) from sq_pa a where a.equipe_id = e.id and a.dia = sd.dia)) order by sd.dia) from sq_dias sd),
+            'pastas', (select count(*) from sq_pa a where a.equipe_id = e.id and a.dia = sd.dia and a.aprovada),
+            'enviadas', (select count(*) from sq_pa a where a.equipe_id = e.id and a.dia = sd.dia)) order by sd.dia) from sq_dias sd),
         'membros', (select coalesce(json_agg(json_build_object(
             'nome', pe.nome, 'papel', pe.papel, 'uid', pe.uid,
-            'dias', (select json_agg((select count(*) from sq_pa a where a.pessoa_id = pe.id and a.dia = sd.dia) order by sd.dia) from sq_dias sd),
+            'dias', (select json_agg((select count(*) from sq_pa a where a.pessoa_id = pe.id and a.dia = sd.dia and a.aprovada) order by sd.dia) from sq_dias sd),
+            'env', (select json_agg((select count(*) from sq_pa a where a.pessoa_id = pe.id and a.dia = sd.dia) order by sd.dia) from sq_dias sd),
             'docs', coalesce((select sum(a.n) from sq_arq a where a.uid = any(pe.uids)), 0))
           order by case pe.papel when 'capitao' then 0 when 'craque' then 1 else 2 end, pe.nome), '[]')
           from sq_pes pe where pe.equipe_id = e.id))
