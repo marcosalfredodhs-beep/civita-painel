@@ -218,6 +218,7 @@ giros as (
   group by 1
 ),
 -- ===== Meta do dia (dia corrente, horário de São Paulo; sai no JSON como "campanha") =====
+-- docs (15/12/2026): documentos coletados hoje, mesma regra do card "Docs coletados" (1º arquivo de cada grupo da pasta);
 -- validação: pastas com a 1ª entrada em "Validação pasta" hoje (cp_hoje), sem reprovadas;
 -- oferta: pastas com a 1ª entrada em "Ofertada ao escritório" hoje; pagas: pastas pagas hoje;
 -- aceitas: das produzidas hoje, as ofertadas e aceitas pelo escritório hoje (vw_originacao_ofertas), sem ofertas canceladas.
@@ -328,6 +329,7 @@ select json_build_object(
     'validacao', (select count(*) from cp_hoje h join deals d on d.id = h.deal_id and (d.status is distinct from 'lost' or exists (select 1 from cp_ent o, k where o.deal_id = d.id and o.stage_id = k.ofertada))),
     'oferta', (select count(*) from cp_ent e join deals d on d.id = e.deal_id and d.deleted_at is null, cp_dia, k
                where e.stage_id = k.ofertada and e.em >= cp_dia.ini_ts),
+    'docs', (select count(*) from docs, cp_dia where docs.em >= cp_dia.ini_ts),
     'pagas', (select count(*) from pag, cp_dia where pag.pago_em >= cp_dia.ini_ts),
     'aceitas', (select count(distinct o.deal_id) from vw_originacao_ofertas o join cp_hoje h on h.deal_id = o.deal_id, cp_dia, k
                 where o.marca_org_id = k.org and o.status <> 'cancelado'
@@ -339,6 +341,7 @@ select json_build_object(
                   where e.stage_id = '4e5aa8f1-6093-4e56-8524-dc101c62a2fc' and e.em >= cm.ini_ts),
     'oferta', (select count(*) from cp_ent e join deals d on d.id = e.deal_id and d.deleted_at is null, cm, k
                where e.stage_id = k.ofertada and e.em >= cm.ini_ts),
+    'docs', (select count(*) from docs, cm where docs.em >= cm.ini_ts),
     'pagas', (select count(*) from pag, cm where pag.pago_em >= cm.ini_ts)
   ),
   'alertas', (select coalesce(json_agg(json_build_object('id', a.id, 'ts', a.ts, 'tipo', a.tipo, 'uid', a.uid, 'detalhe', a.detalhe, 'valor', a.valor) order by a.ts desc), '[]')

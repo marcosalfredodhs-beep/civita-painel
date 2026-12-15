@@ -91,29 +91,29 @@ td .nome{display:flex;align-items:center;gap:.7em;font-weight:700}
 .md-resumo{font-size:1.5em;font-weight:700;margin-left:.6em}
 .md-relogio{display:flex;align-items:baseline;gap:.5em;font-size:1.35em;color:var(--muted)}
 .md-relogio b{font-size:1.6em;color:#fff;font-weight:800}
-.md-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:2.2em;min-height:0}
-.md-col{background:linear-gradient(160deg,var(--card2),var(--card) 60%);border:1px solid var(--line);border-radius:1.04rem;padding:1.4em 1.5em;display:flex;flex-direction:column;justify-content:center;text-align:center;position:relative}
+.md-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2em;min-height:0}
+.md-col{background:linear-gradient(160deg,var(--card2),var(--card) 60%);border:1px solid var(--line);border-radius:1.04rem;padding:1.3em 1.2em;display:flex;flex-direction:column;justify-content:center;text-align:center;position:relative}
 .md-col:not(:last-child)::after{content:"→";position:absolute;right:-1em;top:50%;transform:translateY(-50%);font-size:2em;color:var(--muted);font-weight:800}
 .md-col.ok{background:linear-gradient(160deg,#0E5A43,#0A3D33 60%,var(--card));border-color:rgba(61,220,151,.5)}
-.md-rot{font-size:1.75em;white-space:nowrap;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
-.md-desc{font-size:1.35em;color:var(--muted);margin-top:.2em}
+.md-rot{font-size:1.5em;line-height:1.15;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.md-desc{font-size:1.15em;color:var(--muted);margin-top:.2em}
 .md-num{line-height:.9;white-space:nowrap;margin-top:.35em}
-.md-num b{font-size:12em;font-weight:800;letter-spacing:-.04em} .md-num span{font-size:4.6em;font-weight:800;color:var(--muted)}
+.md-num b{font-size:9em;font-weight:800;letter-spacing:-.04em} .md-num span{font-size:3.4em;font-weight:800;color:var(--muted)}
 .md-col.ok .md-num b{color:var(--ok)}
 .md-blocos{display:grid;gap:.35em;margin:1.3em 0 .9em}
 .md-blocos i{height:2em;border-radius:.3rem;background:rgba(255,255,255,.1)}
 .md-blocos i.on{background:linear-gradient(180deg,#FF8A45,var(--nemo));box-shadow:0 0 12px rgba(253,103,23,.5)}
 .md-col.ok .md-blocos i.on{background:var(--ok);box-shadow:0 0 12px rgba(61,220,151,.5)}
-.md-falta{font-size:1.9em;color:var(--muted)} .md-falta b{color:#fff}
+.md-falta{font-size:1.6em;color:var(--muted)} .md-falta b{color:#fff}
 /* meta do mês: mesma base da meta do dia, com barra de progresso e marca do ritmo (meta até hoje) */
-.mm .md-num b{font-size:10em} .mm .md-num span{font-size:4em}
+.mm .md-num b{font-size:6.6em} .mm .md-num span{font-size:2.5em}
 .mm-barra{position:relative;height:2.4em;border-radius:.4rem;background:rgba(255,255,255,.1);margin:1.4em 0 3em}
 .mm-barra>i{position:absolute;left:0;top:0;bottom:0;border-radius:.4rem;background:linear-gradient(180deg,#FF8A45,var(--nemo));box-shadow:0 0 12px rgba(253,103,23,.5)}
 .md-col.ok .mm-barra>i{background:var(--ok);box-shadow:0 0 12px rgba(61,220,151,.5)}
 .mm-marca{position:absolute;top:-.45em;bottom:-.45em;width:4px;margin-left:-2px;background:#fff;border-radius:2px}
-.mm-marca span{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:.35em;white-space:nowrap;font-size:1.35em;color:var(--muted)}
+.mm-marca span{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:.35em;white-space:nowrap;font-size:1.15em;color:var(--muted)}
 .mm-marca.dir span{left:auto;right:0;transform:none} .mm-marca.esq span{left:0;transform:none}
-.mm-ritmo{font-size:2em;font-weight:700;margin-bottom:.3em} .mm-ritmo.frente{color:var(--ok)} .mm-ritmo.atras{color:#FF8A45}
+.mm-ritmo{font-size:1.6em;font-weight:700;margin-bottom:.3em} .mm-ritmo.frente{color:var(--ok)} .mm-ritmo.atras{color:#FF8A45}
 .squads{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:1em}
 .sq{padding:.7em .8em}
 .sq h2{margin:0}
@@ -365,7 +365,7 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
     <div class="painel">
       <h2>Vendedores <small>ordenado por pastas vendidas<span id="pagVend"></span></small></h2>
       <div class="rolagem" id="rolVend"><table>
-        <thead><tr><th>Vendedor</th><th>MQLs</th><th>SQL</th><th>Docs coletados</th><th>Enviadas p/ validação</th><th>Pastas ofertadas</th><th>Pastas vendidas</th><th title="das pastas enviadas para validação no mês, quantas já foram vendidas">Enviada → vendida</th><th title="das pastas ofertadas no mês, quantas já foram vendidas">Ofertada → vendida</th><th>Comissão gerada</th></tr></thead>
+        <thead><tr><th>Vendedor</th><th>MQLs</th><th>SQL</th><th>Docs coletados</th><th>Enviadas p/ validação</th><th>Pastas ofertadas</th><th>Pastas vendidas</th><th title="pastas vendidas no mês ÷ pastas enviadas para validação no mês">Validação → venda</th><th>Comissão gerada</th></tr></thead>
         <tbody id="tbVend"></tbody>
       </table></div>
     </div>
@@ -447,11 +447,12 @@ const CONFIG = {
   METAS: { sql: null, docs: null, produzidas: null, vendidas: null },
   // PROVISÓRIO: meta do dia (aba Meta do dia), usada nos meses sem entrada em META_MES.
   // Nesses meses, a meta do mês (aba Meta do mês) é META_DIA vezes os dias úteis (seg a sex, sem feriados nacionais).
-  META_DIA: { validacao: 14, oferta: 12, pagas: 10 },
+  // docs (15/12/2026): documentos coletados, 8 por pasta (os 8 grupos) vezes a meta de validação.
+  META_DIA: { docs: 112, validacao: 14, oferta: 12, pagas: 10 },
   // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 250 e 220 (ajuste do Flávio em 03/12, ofertadas 250).
-  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 13, 11 e 10).
+  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 105 documentos, 13, 11 e 10).
   // O ritmo olha para ontem (metaHoje): feito até ontem contra arredonda(meta * dias úteis antes de hoje / total). Atrás do ritmo, a meta de hoje sobe para recuperar.
-  META_MES: { "2026-12": { validacao: 290, oferta: 250, pagas: 220 } },
+  META_MES: { "2026-12": { docs: 2320, validacao: 290, oferta: 250, pagas: 220 } },
 };
 // =================================================
 
@@ -670,8 +671,9 @@ function renderVendas(d) {
   kpi("vEnviadasMes", f.enviadas); kpi("vOfertadasMes", f.produzidas);
   // 14/12/2026: "produzidas" passou a se chamar "ofertadas" na tela (a chave do JSON do funil continua "produzidas").
   // Tabela: MQLs do mês, enviadas para validação, ofertadas, vendidas e a taxa ofertada → vendida
-  // e as taxas enviada → vendida e ofertada → vendida (das enviadas/ofertadas no mês, quantas já têm pedido pago;
-  // por isso nunca passam de 100%). 15/12/2026: card de enviadas para validação no mês.
+  // e a taxa validação → venda (15/12/2026: vendidas no mês ÷ enviadas para validação no mês, sem olhar quando a
+  // pasta foi enviada; pode passar de 100%). A coluna ofertada → vendida saiu a pedido.
+  // 15/12/2026: card de enviadas para validação no mês.
   // 04/12/2026: produzidas (= ofertadas) e vendidas (= pagas) mostram o dia de hoje contra a meta do dia,
   // a mesma da aba Meta do dia (com a recuperação do atraso). SQL, docs e a tabela de vendedores contam o mês (desde 08/12/2026), sem meta.
   const mv = metaHoje(d, "validacao"), mo = metaHoje(d, "oferta"), mp = metaHoje(d, "pagas");
@@ -683,8 +685,7 @@ function renderVendas(d) {
     <td><span class="nome">${avatar(s)}${esc(primeiroNome(s.nome))}</span></td>
     <td class="num">${z(s.mqls)}</td><td class="num">${z(s.sql_vendas)}</td><td class="num">${z(s.docs)}</td>
     <td class="num">${z(s.enviadas)}</td><td class="num">${z(s.ofertadas)}</td><td class="num ${s.vendidas ? "destaque" : ""}">${z(s.vendidas)}</td>
-    <td class="num">${s.enviadas ? pct(div(s.enviadas_vendidas, s.enviadas)) : `<span class="zero">—</span>`}</td>
-    <td class="num">${s.ofertadas ? pct(div(s.ofertadas_vendidas, s.ofertadas)) : `<span class="zero">—</span>`}</td>
+    <td class="num">${s.enviadas ? pct(div(s.vendidas, s.enviadas)) : `<span class="zero">—</span>`}</td>
     <td class="num">${+s.comissao ? `<span class="pill">${brl(+s.comissao)}</span>` : `<span class="zero">—</span>`}</td></tr>`).join("");
   paginaVend();
 }
@@ -757,6 +758,7 @@ function ritmoOntem(r) {
 // Conta o que aconteceu hoje (horário de São Paulo): pasta que entrou em validação pela 1ª vez (sem reprovadas),
 // pasta ofertada a escritório pela 1ª vez e pasta paga. As metas vêm de metaDoDia (META_MES/úteis em dez/2026; senão META_DIA).
 const METAS_DIA = [
+  ["docs", "Documentos coletados", "documentos coletados hoje", "documentos"],
   ["validacao", "Enviadas para validação", "pastas que entraram em validação hoje"],
   ["oferta", "Ofertadas", "pastas ofertadas a escritórios hoje"],
   ["pagas", "Pagas", "pastas pagas hoje"],
@@ -766,36 +768,38 @@ function renderMetaDia(d) {
   const c = d.campanha || {}, tela = telas.indexOf($("#telaMeta"));
   const p = periodoMeta(d, c.dia);
   let batidas = 0;
-  $("#mdCols").innerHTML = METAS_DIA.map(([k, rot, desc]) => {
+  $("#mdCols").innerHTML = METAS_DIA.map(([k, rot, desc, un]) => {
     const r = metaHoje(d, k), meta = r.meta, n = r.hoje, ok = n >= meta;
     if (ok) batidas++;
-    const falta = ok ? (n > meta ? `<b>${n - meta}</b> acima da meta` : "Meta batida") : `Faltam <b>${meta - n}</b> ${meta - n === 1 ? "pasta" : "pastas"}`;
+    const falta = ok ? (n > meta ? `<b>${n - meta}</b> acima da meta` : "Meta batida") : `Faltam <b>${meta - n}</b> ${meta - n === 1 ? (un ? un.slice(0, -1) : "pasta") : un || "pastas"}`;
     const extra = meta > r.base ? `<div class="md-desc" style="margin-bottom:.5em">meta normal ${r.base} · +${meta - r.base} para recuperar</div>` : "";
     return `<div class="md-col${ok ? " ok" : ""}"><div class="md-rot">${rot}</div><div class="md-desc">${desc}</div>
       <div class="md-num num"><b>${int(n)}</b><span>/${meta}</span></div>
-      <div class="md-blocos" style="grid-template-columns:repeat(${meta},1fr)">${Array.from({ length: meta }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>
+      ${meta > 30 ? `<div class="mm-barra" style="margin:1.3em 0 .9em"><i style="width:${Math.min(100, (n / Math.max(1, meta)) * 100)}%"></i></div>`
+        : `<div class="md-blocos" style="grid-template-columns:repeat(${meta},1fr)">${Array.from({ length: meta }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>`}
       ${ritmoOntem(r)}${extra}<div class="md-falta">${falta}</div></div>`;
   }).join("");
   $("#mdTag").classList.toggle("ok", batidas === METAS_DIA.length);
   $("#mdTag").textContent = batidas === METAS_DIA.length ? "Meta do dia batida" : "Meta do dia";
   $("#mdResumo").textContent = `${batidas} de ${METAS_DIA.length} metas batidas`;
   // comemora quando uma meta é batida com o painel aberto (de "abaixo" para "batida"), uma vez por dia e por meta
-  for (const [k, rot] of METAS_DIA) {
+  for (const [k, rot, , un] of METAS_DIA) {
     const meta = metaHoje(d, k).meta, n = c[k] || 0, chave = "md:" + (c.dia || "") + ":" + k;
     if (n >= meta && mdUltimo[k] != null && mdUltimo[k] < meta && store.get("civ_md_" + k, null) !== chave) {
       store.set("civ_md_" + k, chave);
       mostrar(tela); bloqueio = Date.now() + 15000;
-      SOM.premio(); confete(3); setTimeout(() => falar(`Meta do dia batida: ${meta} pastas ${rot.toLowerCase()}!`), 900);
+      SOM.premio(); confete(3); setTimeout(() => falar(`Meta do dia batida: ${meta} ${un ? rot.toLowerCase() : "pastas " + rot.toLowerCase()}!`), 900);
     }
     mdUltimo[k] = n;
   }
 }
 // ---------- meta do mês ----------
 // Mesmas contagens da meta do dia, somadas desde o início do mês (d.mes.ini; em nov/2026, desde 23/11).
-// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 290, 250, 220); senão CONFIG.META_DIA × dias úteis do período.
+// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 2320 documentos, 290, 250, 220); senão CONFIG.META_DIA × dias úteis do período.
 // Ritmo ("meta até ontem") = arredonda(meta × dias úteis antes de hoje / total), comparado com o feito até ontem (metaHoje).
 // Dia útil: segunda a sexta, menos os feriados nacionais (Carnaval e Corpus Christi são ponto facultativo e contam como úteis).
 const METAS_MES = [
+  ["docs", "Documentos coletados", "documentos coletados no mês", "documentos"],
   ["validacao", "Enviadas para validação", "pastas que entraram em validação no mês"],
   ["oferta", "Ofertadas", "pastas ofertadas a escritórios no mês"],
   ["pagas", "Pagas", "pastas pagas no mês"],
@@ -846,12 +850,12 @@ function renderMetaMes(d) {
   $("#mmResumo").textContent = `${batidas} de ${METAS_MES.length} metas batidas`;
   $("#mmDias").innerHTML = restam ? `${restam === 1 ? "Resta" : "Restam"} <b class="num">${restam}</b> ${restam === 1 ? "dia útil" : "dias úteis"} de ${total}` : "Fim dos dias úteis do mês";
   // comemora quando uma meta do mês é batida com o painel aberto, uma vez por mês e por meta
-  for (const [k, rot] of METAS_MES) {
+  for (const [k, rot, , un] of METAS_MES) {
     const meta = metaDoMes(per.ano, per.m0, total, k), n = c[k] || 0, chave = "mm:" + (c.ini || "") + ":" + k;
     if (n >= meta && mmUltimo[k] != null && mmUltimo[k] < meta && store.get("civ_mm_" + k, null) !== chave) {
       store.set("civ_mm_" + k, chave);
       mostrar(tela); bloqueio = Date.now() + 15000;
-      SOM.premio(); confete(3); setTimeout(() => falar(`Meta do mês batida: ${meta} pastas ${rot.toLowerCase()}!`), 900);
+      SOM.premio(); confete(3); setTimeout(() => falar(`Meta do mês batida: ${meta} ${un ? rot.toLowerCase() : "pastas " + rot.toLowerCase()}!`), 900);
     }
     mmUltimo[k] = n;
   }
