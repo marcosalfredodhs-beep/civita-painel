@@ -118,16 +118,6 @@ sel as (
   select c.owner_id uid, count(*) vendidas from pag join cd c on c.id = pag.deal_id, p where pag.pago_em >= p.mes_ts group by 1
 ), sel_uid as (
   select uid from sel union select uid from sel_ev union select uid from sel_env union select uid from sel_pag
-), sellers as (
-  select u.uid, pr.full_name nome, pr.avatar_url foto, coalesce(s.mqls,0) mqls,
-    coalesce(e.sql_vendas,0) sql_vendas, coalesce(dc.docs,0) docs, coalesce(en.enviadas,0) enviadas, coalesce(en.enviadas_vendidas,0) enviadas_vendidas,
-    coalesce(e.ofertadas,0) ofertadas, coalesce(e.ofertadas_vendidas,0) ofertadas_vendidas, coalesce(pg.vendidas,0) vendidas, coalesce(pg.vendidas,0) * 80 comissao
-  from sel_uid u
-  left join profiles pr on pr.user_id = u.uid
-  left join sel s on s.uid = u.uid
-  left join sel_ev e on e.uid = u.uid left join sel_env en on en.uid = u.uid left join sel_docs dc on dc.uid = u.uid
-  left join sel_pag pg on pg.uid = u.uid
-  where u.uid is not null
 ),
 -- ===== Squads: equipes do programa vigente (ou do mais recente), contadas no mês corrente =====
 -- 02/12/2026: o ranking soma o mês todo (novembro só a partir de 23/11, quando começaram as metas). O programa
@@ -177,6 +167,32 @@ sq_mes as (
   join deals d on d.id = f.deal_id and d.deleted_at is null
   join squads_membros m on m.programa_id = sp.id and m.user_id = d.owner_id
   join sq_pes pe on pe.id = m.pessoa_id
+),
+-- ===== Vendedores (tabela da aba Vendas) =====
+-- 15/12/2026: a tabela lista todas as pessoas do programa de squads vigente, mesmo zeradas, somando os cadastros
+-- de cada pessoa (squads_membros). Quem não está nos squads só aparece se tiver enviada, ofertada ou vendida no mês.
+sel_map as (
+  -- cada cadastro (user_id) de uma pessoa do programa de squads vigente aponta para a pessoa
+  select m.user_id uid, pe.id pid, pe.uid uid_principal from squads_membros m join sq_pes pe on pe.id = m.pessoa_id
+), sel_lin as (
+  select coalesce(sm.uid_principal, u.uid) uid, sm.pid is not null do_squad,
+    coalesce(s.mqls,0) mqls, coalesce(e.sql_vendas,0) sql_vendas, coalesce(dc.docs,0) docs,
+    coalesce(en.enviadas,0) enviadas, coalesce(en.enviadas_vendidas,0) enviadas_vendidas,
+    coalesce(e.ofertadas,0) ofertadas, coalesce(e.ofertadas_vendidas,0) ofertadas_vendidas, coalesce(pg.vendidas,0) vendidas
+  from (select uid from sel_uid union select uid from sel_map) u
+  left join sel_map sm on sm.uid = u.uid
+  left join sel s on s.uid = u.uid
+  left join sel_ev e on e.uid = u.uid left join sel_env en on en.uid = u.uid left join sel_docs dc on dc.uid = u.uid
+  left join sel_pag pg on pg.uid = u.uid
+  where u.uid is not null
+), sellers as (
+  select l.uid, pr.full_name nome, pr.avatar_url foto, sum(l.mqls)::int mqls, sum(l.sql_vendas)::int sql_vendas, sum(l.docs)::int docs,
+    sum(l.enviadas)::int enviadas, sum(l.enviadas_vendidas)::int enviadas_vendidas, sum(l.ofertadas)::int ofertadas,
+    sum(l.ofertadas_vendidas)::int ofertadas_vendidas, sum(l.vendidas)::int vendidas, sum(l.vendidas)::int * 80 comissao
+  from sel_lin l
+  left join profiles pr on pr.user_id = l.uid
+  group by l.uid, pr.full_name, pr.avatar_url
+  having bool_or(l.do_squad) or sum(l.enviadas) + sum(l.ofertadas) + sum(l.vendidas) > 0
 ),
 -- ===== Pódio do mês (mês corrente, horário de São Paulo) =====
 -- Pastas vendidas = pedido_itens pagos no mês; comissão = R$ 80 por pasta vendida; produzidas = entraram em "Ofertada ao escritório" no mês.
