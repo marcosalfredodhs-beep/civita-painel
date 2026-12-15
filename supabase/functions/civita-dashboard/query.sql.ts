@@ -95,7 +95,7 @@ acc as (
 -- ===== Vendedores =====
 -- 14/12/2026: MQLs = leads criados no mês que passam na regra de MQL (mq), do dono atual; enviadas = 1ª entrada em
 -- "Validação pasta" no mês (com perdidas, como em Squads); ofertadas = 1ª entrada em "Ofertada ao escritório" no mês.
--- ofertadas_vendidas = das ofertadas no mês, as que já têm pedido pago (base da taxa ofertada → vendida, nunca passa de 100%).
+-- enviadas_vendidas / ofertadas_vendidas = das enviadas / ofertadas no mês, as que já têm pedido pago (base da taxa ofertada → vendida, nunca passa de 100%).
 sel as (
   select mq.owner_id uid, count(*) mqls
   from mq, p where mq.mql and mq.created_at >= p.mes_ts and mq.owner_id is not null group by 1
@@ -106,7 +106,8 @@ sel as (
     count(*) filter (where e.stage_id = k.ofertada and exists (select 1 from pag where pag.deal_id = e.deal_id)) ofertadas_vendidas
   from ent e join cd c on c.id = e.deal_id, p, k where e.em >= p.mes_ts group by 1
 ), sel_env as (
-  select c.owner_id uid, count(*) enviadas
+  select c.owner_id uid, count(*) enviadas,
+    count(*) filter (where exists (select 1 from pag where pag.deal_id = e.deal_id)) enviadas_vendidas
   from (select h.deal_id, min(h.entered_at) em from deal_stage_history h, k
         where h.org_id = k.org and h.stage_id = '4e5aa8f1-6093-4e56-8524-dc101c62a2fc' group by 1) e
   join cd c on c.id = e.deal_id, p
@@ -119,7 +120,7 @@ sel as (
   select uid from sel union select uid from sel_ev union select uid from sel_env union select uid from sel_pag
 ), sellers as (
   select u.uid, pr.full_name nome, pr.avatar_url foto, coalesce(s.mqls,0) mqls,
-    coalesce(e.sql_vendas,0) sql_vendas, coalesce(dc.docs,0) docs, coalesce(en.enviadas,0) enviadas,
+    coalesce(e.sql_vendas,0) sql_vendas, coalesce(dc.docs,0) docs, coalesce(en.enviadas,0) enviadas, coalesce(en.enviadas_vendidas,0) enviadas_vendidas,
     coalesce(e.ofertadas,0) ofertadas, coalesce(e.ofertadas_vendidas,0) ofertadas_vendidas, coalesce(pg.vendidas,0) vendidas, coalesce(pg.vendidas,0) * 80 comissao
   from sel_uid u
   left join profiles pr on pr.user_id = u.uid
@@ -273,6 +274,7 @@ select json_build_object(
     'pastas_com_doc', (select count(*) from docs1, p where docs1.primeiro >= p.mes_ts),
     'finalizadas', (select count(*) from pf, p where pf.em >= p.mes_ts),
     'produzidas', (select count(*) from ent, p, k where ent.stage_id = k.ofertada and ent.em >= p.mes_ts),
+    'enviadas', (select sum(enviadas) from sel_env),
     'pagas', (select count(*) from pag, p where pag.pago_em >= p.mes_ts),
     'em_producao', (select count(*) from cd, k where cd.stage_id = k.coleta)
   ),

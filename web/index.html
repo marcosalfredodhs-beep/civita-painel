@@ -52,7 +52,7 @@ section.tela.on{display:flex;animation:entra .5s ease}
 @keyframes entra{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 
 .kpis{display:grid;gap:1em}
-.kpis.k4{grid-template-columns:repeat(4,1fr)} .kpis.k5{grid-template-columns:repeat(5,1fr)} .kpis.k6{grid-template-columns:repeat(6,1fr)} .kpis.k7{grid-template-columns:repeat(7,1fr)} .kpis.k6 .rot,.kpis.k7 .rot{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis.k4{grid-template-columns:repeat(4,1fr)} .kpis.k5{grid-template-columns:repeat(5,1fr)} .kpis.k6{grid-template-columns:repeat(6,1fr)} .kpis.k7{grid-template-columns:repeat(7,1fr)} .kpis.k8{grid-template-columns:repeat(8,1fr)} .kpis.k6 .rot,.kpis.k7 .rot,.kpis.k8 .rot{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:1.04rem;padding:1em 1.2em;position:relative;overflow:hidden}
 .kpi .rot{color:var(--muted);font-weight:700;font-size:.95em;text-transform:uppercase;letter-spacing:.04em}
 .kpi .val{font-size:3.1em;font-weight:800;line-height:1.05;margin-top:.15em}
@@ -288,7 +288,7 @@ td.premio{white-space:nowrap}
 .kpi .val .aviso{font-size:.3em;font-weight:700;margin-top:.3em}
 .vazio{color:var(--muted);text-align:center;padding:2em}
 /* letra maior para quem lê de longe na TV: textos pequenos sobem ~45%, números grandes ficam como estão */
-.kpi .rot{font-size:1.3em} .kpis.k6 .rot{font-size:1.1em} .kpis.k7 .rot{font-size:.98em;letter-spacing:.02em} .kpi .sec{font-size:1.4em} .meta .txt{font-size:1.2em}
+.kpi .rot{font-size:1.3em} .kpis.k6 .rot{font-size:1.1em} .kpis.k7 .rot{font-size:.98em;letter-spacing:.02em} .kpis.k8 .rot{font-size:.9em;letter-spacing:.01em} .kpi .sec{font-size:1.4em} .meta .txt{font-size:1.2em}
 .painel h2{font-size:1.5em} .painel h2 small{font-size:.7em}
 th{font-size:1.1em;padding:.45em .6em}
 td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
@@ -351,11 +351,12 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
 
   <!-- TELA 2 · VENDAS -->
   <section class="tela" data-titulo="Vendas" data-periodo="mes">
-    <div class="kpis k7">
+    <div class="kpis k8">
       <div class="kpi" id="vMql"><div class="rot">SQL</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi" id="vDocs"><div class="rot">Docs coletados</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi" id="vProd"><div class="rot">Em produção</div><div class="val num">—</div><div class="sec">pastas em coleta agora</div></div>
       <div class="kpi" id="vPastaDoc"><div class="rot">Pastas c/ doc.</div><div class="val num">—</div><div class="sec">1º documento no mês</div></div>
+      <div class="kpi" id="vEnviadasMes"><div class="rot">Enviadas</div><div class="val num">—</div><div class="sec">p/ validação no mês</div></div>
       <div class="kpi" id="vOfertadasMes"><div class="rot">Ofertadas</div><div class="val num">—</div><div class="sec">no mês</div></div>
       <div class="kpi" id="vProduzidas"><div class="rot">Ofertadas hoje</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi laranja" id="vVendidas"><div class="rot">Vendidas hoje</div><div class="val num">—</div><div class="meta"></div></div>
@@ -363,7 +364,7 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
     <div class="painel">
       <h2>Vendedores <small>ordenado por pastas vendidas</small></h2>
       <div class="rolagem" id="rolVend"><table>
-        <thead><tr><th>Vendedor</th><th>MQLs</th><th>SQL</th><th>Docs coletados</th><th>Enviadas p/ validação</th><th>Pastas ofertadas</th><th>Pastas vendidas</th><th title="das pastas ofertadas no mês, quantas já foram vendidas">Ofertada → vendida</th><th>Comissão gerada</th></tr></thead>
+        <thead><tr><th>Vendedor</th><th>MQLs</th><th>SQL</th><th>Docs coletados</th><th>Enviadas p/ validação</th><th>Pastas ofertadas</th><th>Pastas vendidas</th><th title="das pastas enviadas para validação no mês, quantas já foram vendidas">Enviada → vendida</th><th title="das pastas ofertadas no mês, quantas já foram vendidas">Ofertada → vendida</th><th>Comissão gerada</th></tr></thead>
         <tbody id="tbVend"></tbody>
       </table></div>
     </div>
@@ -665,10 +666,11 @@ function renderVendas(d) {
   kpi("vPastaDoc", f.pastas_com_doc);
   kpi("vDocs", f.docs); metaBar("vDocs", f.docs, M.docs);
   kpi("vProd", f.em_producao);
-  kpi("vOfertadasMes", f.produzidas);
+  kpi("vEnviadasMes", f.enviadas); kpi("vOfertadasMes", f.produzidas);
   // 14/12/2026: "produzidas" passou a se chamar "ofertadas" na tela (a chave do JSON do funil continua "produzidas").
   // Tabela: MQLs do mês, enviadas para validação, ofertadas, vendidas e a taxa ofertada → vendida
-  // (das ofertadas no mês, quantas já têm pedido pago; por isso nunca passa de 100%).
+  // e as taxas enviada → vendida e ofertada → vendida (das enviadas/ofertadas no mês, quantas já têm pedido pago;
+  // por isso nunca passam de 100%). 15/12/2026: card de enviadas para validação no mês.
   // 04/12/2026: produzidas (= ofertadas) e vendidas (= pagas) mostram o dia de hoje contra a meta do dia,
   // a mesma da aba Meta do dia (com a recuperação do atraso). SQL, docs e a tabela de vendedores contam o mês (desde 08/12/2026), sem meta.
   const mo = metaHoje(d, "oferta"), mp = metaHoje(d, "pagas");
@@ -679,6 +681,7 @@ function renderVendas(d) {
     <td><span class="nome">${avatar(s)}${esc(primeiroNome(s.nome))}</span></td>
     <td class="num">${z(s.mqls)}</td><td class="num">${z(s.sql_vendas)}</td><td class="num">${z(s.docs)}</td>
     <td class="num">${z(s.enviadas)}</td><td class="num">${z(s.ofertadas)}</td><td class="num ${s.vendidas ? "destaque" : ""}">${z(s.vendidas)}</td>
+    <td class="num">${s.enviadas ? pct(div(s.enviadas_vendidas, s.enviadas)) : `<span class="zero">—</span>`}</td>
     <td class="num">${s.ofertadas ? pct(div(s.ofertadas_vendidas, s.ofertadas)) : `<span class="zero">—</span>`}</td>
     <td class="num">${+s.comissao ? `<span class="pill">${brl(+s.comissao)}</span>` : `<span class="zero">—</span>`}</td></tr>`).join("");
 }
