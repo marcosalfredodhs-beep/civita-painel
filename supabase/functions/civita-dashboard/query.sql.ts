@@ -9,7 +9,7 @@
 //   Roleta: roleta_pastas (1 linha por pasta paga) e roleta_giros (premiações), via roleta_sincronizar() no pg_cron.
 //           Prêmio com pastas_minimas (ex.: Day off = 15) só sai a partir dessa qtd de pastas do vendedor na semana; peso = chance relativa.
 //   Documento coletado: 1º arquivo de cada um dos 8 grupos da pasta (pasta_doc_leituras), sem Kit Contratos / Outros anexos.
-//   Pasta finalizada: os 8 grupos coletados. Pasta produzida: entrou em "Ofertada ao escritório".
+//   Pasta finalizada: os 8 grupos coletados. Pasta ofertada (antes "produzida"): entrou em "Ofertada ao escritório".
 //   Pasta vendida/paga: pedido_itens com pago_em (origem_deal_id = negócio da Civita).
 //   Comissão gerada: R$ 80 por pasta vendida no mês (pastas vendidas x 80); o alerta de comissão gerada sai junto com cada pasta paga;
 //                    comissão paga = comissao_pasta_titulos.pago_em (título pago ao vendedor).
@@ -93,30 +93,40 @@ acc as (
   from met full join crm on crm.n = met.n full join vend on vend.n = coalesce(met.n, crm.n)
 ),
 -- ===== Vendedores =====
+-- 14/12/2026: MQLs = leads criados no mês que passam na regra de MQL (mq), do dono atual; enviadas = 1ª entrada em
+-- "Validação pasta" no mês (com perdidas, como em Squads); ofertadas = 1ª entrada em "Ofertada ao escritório" no mês.
+-- ofertadas_vendidas = das ofertadas no mês, as que já têm pedido pago (base da taxa ofertada → vendida, nunca passa de 100%).
 sel as (
-  select cd.owner_id uid,
-    count(*) filter (where cd.created_at >= p.mes_ts) leads_rec,
-    count(*) filter (where cd.stage_id = any(k.abertos)) abertos,
-    count(*) filter (where cd.stage_id = k.coleta) em_producao
-  from cd, p, k where cd.owner_id is not null group by 1
+  select mq.owner_id uid, count(*) mqls
+  from mq, p where mq.mql and mq.created_at >= p.mes_ts and mq.owner_id is not null group by 1
 ), sel_ev as (
   select c.owner_id uid,
     count(*) filter (where e.stage_id = k.coleta) sql_vendas,
-    count(*) filter (where e.stage_id = k.ofertada) produzidas
+    count(*) filter (where e.stage_id = k.ofertada) ofertadas,
+    count(*) filter (where e.stage_id = k.ofertada and exists (select 1 from pag where pag.deal_id = e.deal_id)) ofertadas_vendidas
   from ent e join cd c on c.id = e.deal_id, p, k where e.em >= p.mes_ts group by 1
+), sel_env as (
+  select c.owner_id uid, count(*) enviadas
+  from (select h.deal_id, min(h.entered_at) em from deal_stage_history h, k
+        where h.org_id = k.org and h.stage_id = '4e5aa8f1-6093-4e56-8524-dc101c62a2fc' group by 1) e
+  join cd c on c.id = e.deal_id, p
+  where e.em >= p.mes_ts group by 1
 ), sel_docs as (
   select c.owner_id uid, count(*) docs from docs d join cd c on c.id = d.deal_id, p where d.em >= p.mes_ts group by 1
 ), sel_pag as (
   select c.owner_id uid, count(*) vendidas from pag join cd c on c.id = pag.deal_id, p where pag.pago_em >= p.mes_ts group by 1
+), sel_uid as (
+  select uid from sel union select uid from sel_ev union select uid from sel_env union select uid from sel_pag
 ), sellers as (
-  select s.uid, pr.full_name nome, pr.avatar_url foto, s.leads_rec, s.abertos,
-    coalesce(e.sql_vendas,0) sql_vendas, coalesce(dc.docs,0) docs, s.em_producao,
-    coalesce(e.produzidas,0) produzidas, coalesce(pg.vendidas,0) vendidas, coalesce(pg.vendidas,0) * 80 comissao
-  from sel s
-  left join profiles pr on pr.user_id = s.uid
-  left join sel_ev e on e.uid = s.uid left join sel_docs dc on dc.uid = s.uid
-  left join sel_pag pg on pg.uid = s.uid
-  where s.leads_rec > 0 or s.abertos > 0 or coalesce(pg.vendidas,0) > 0
+  select u.uid, pr.full_name nome, pr.avatar_url foto, coalesce(s.mqls,0) mqls,
+    coalesce(e.sql_vendas,0) sql_vendas, coalesce(dc.docs,0) docs, coalesce(en.enviadas,0) enviadas,
+    coalesce(e.ofertadas,0) ofertadas, coalesce(e.ofertadas_vendidas,0) ofertadas_vendidas, coalesce(pg.vendidas,0) vendidas, coalesce(pg.vendidas,0) * 80 comissao
+  from sel_uid u
+  left join profiles pr on pr.user_id = u.uid
+  left join sel s on s.uid = u.uid
+  left join sel_ev e on e.uid = u.uid left join sel_env en on en.uid = u.uid left join sel_docs dc on dc.uid = u.uid
+  left join sel_pag pg on pg.uid = u.uid
+  where u.uid is not null
 ),
 -- ===== Squads: equipes do programa vigente (ou do mais recente), contadas no mês corrente =====
 -- 02/12/2026: o ranking soma o mês todo (novembro só a partir de 23/11, quando começaram as metas). O programa
@@ -266,7 +276,7 @@ select json_build_object(
     'pagas', (select count(*) from pag, p where pag.pago_em >= p.mes_ts),
     'em_producao', (select count(*) from cd, k where cd.stage_id = k.coleta)
   ),
-  'vendedores', (select coalesce(json_agg(row_to_json(s) order by s.vendidas desc, s.produzidas desc, s.comissao desc, s.sql_vendas desc, s.leads_rec desc), '[]') from sellers s),
+  'vendedores', (select coalesce(json_agg(row_to_json(s) order by s.vendidas desc, s.ofertadas desc, s.enviadas desc, s.sql_vendas desc, s.mqls desc), '[]') from sellers s),
   'podio_mes', (select coalesce(json_agg(json_build_object('uid', m.uid, 'nome', pr.full_name, 'foto', pr.avatar_url, 'produzidas', m.produzidas,
                  'vendidas', m.vendidas, 'comissao', m.vendidas * 80) order by m.vendidas desc, m.produzidas desc, pr.full_name), '[]')
                 from podio_mes m left join profiles pr on pr.user_id = m.uid),

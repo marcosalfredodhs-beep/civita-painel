@@ -52,7 +52,7 @@ section.tela.on{display:flex;animation:entra .5s ease}
 @keyframes entra{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 
 .kpis{display:grid;gap:1em}
-.kpis.k4{grid-template-columns:repeat(4,1fr)} .kpis.k5{grid-template-columns:repeat(5,1fr)} .kpis.k6{grid-template-columns:repeat(6,1fr)} .kpis.k6 .rot{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis.k4{grid-template-columns:repeat(4,1fr)} .kpis.k5{grid-template-columns:repeat(5,1fr)} .kpis.k6{grid-template-columns:repeat(6,1fr)} .kpis.k7{grid-template-columns:repeat(7,1fr)} .kpis.k6 .rot,.kpis.k7 .rot{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:1.04rem;padding:1em 1.2em;position:relative;overflow:hidden}
 .kpi .rot{color:var(--muted);font-weight:700;font-size:.95em;text-transform:uppercase;letter-spacing:.04em}
 .kpi .val{font-size:3.1em;font-weight:800;line-height:1.05;margin-top:.15em}
@@ -288,7 +288,7 @@ td.premio{white-space:nowrap}
 .kpi .val .aviso{font-size:.3em;font-weight:700;margin-top:.3em}
 .vazio{color:var(--muted);text-align:center;padding:2em}
 /* letra maior para quem lê de longe na TV: textos pequenos sobem ~45%, números grandes ficam como estão */
-.kpi .rot{font-size:1.3em} .kpis.k6 .rot{font-size:1.1em} .kpi .sec{font-size:1.4em} .meta .txt{font-size:1.2em}
+.kpi .rot{font-size:1.3em} .kpis.k6 .rot{font-size:1.1em} .kpis.k7 .rot{font-size:.98em;letter-spacing:.02em} .kpi .sec{font-size:1.4em} .meta .txt{font-size:1.2em}
 .painel h2{font-size:1.5em} .painel h2 small{font-size:.7em}
 th{font-size:1.1em;padding:.45em .6em}
 td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
@@ -351,18 +351,19 @@ td{font-size:1.5em;padding:.38em .6em;white-space:nowrap}
 
   <!-- TELA 2 · VENDAS -->
   <section class="tela" data-titulo="Vendas" data-periodo="mes">
-    <div class="kpis k6">
+    <div class="kpis k7">
       <div class="kpi" id="vMql"><div class="rot">SQL</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi" id="vDocs"><div class="rot">Docs coletados</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi" id="vProd"><div class="rot">Em produção</div><div class="val num">—</div><div class="sec">pastas em coleta agora</div></div>
-      <div class="kpi" id="vPastaDoc"><div class="rot">Pastas c/ documento</div><div class="val num">—</div><div class="sec">1º documento no mês</div></div>
-      <div class="kpi" id="vProduzidas"><div class="rot">Produzidas hoje</div><div class="val num">—</div><div class="meta"></div></div>
+      <div class="kpi" id="vPastaDoc"><div class="rot">Pastas c/ doc.</div><div class="val num">—</div><div class="sec">1º documento no mês</div></div>
+      <div class="kpi" id="vOfertadasMes"><div class="rot">Ofertadas</div><div class="val num">—</div><div class="sec">no mês</div></div>
+      <div class="kpi" id="vProduzidas"><div class="rot">Ofertadas hoje</div><div class="val num">—</div><div class="meta"></div></div>
       <div class="kpi laranja" id="vVendidas"><div class="rot">Vendidas hoje</div><div class="val num">—</div><div class="meta"></div></div>
     </div>
     <div class="painel">
       <h2>Vendedores <small>ordenado por pastas vendidas</small></h2>
       <div class="rolagem" id="rolVend"><table>
-        <thead><tr><th>Vendedor</th><th>Leads recebidos</th><th>Leads abertos</th><th>SQL</th><th>Docs coletados</th><th>Em produção</th><th>Pastas produzidas</th><th>Pastas vendidas</th><th>Comissão gerada</th></tr></thead>
+        <thead><tr><th>Vendedor</th><th>MQLs</th><th>SQL</th><th>Docs coletados</th><th>Enviadas p/ validação</th><th>Pastas ofertadas</th><th>Pastas vendidas</th><th title="das pastas ofertadas no mês, quantas já foram vendidas">Ofertada → vendida</th><th>Comissão gerada</th></tr></thead>
         <tbody id="tbVend"></tbody>
       </table></div>
     </div>
@@ -664,6 +665,10 @@ function renderVendas(d) {
   kpi("vPastaDoc", f.pastas_com_doc);
   kpi("vDocs", f.docs); metaBar("vDocs", f.docs, M.docs);
   kpi("vProd", f.em_producao);
+  kpi("vOfertadasMes", f.produzidas);
+  // 14/12/2026: "produzidas" passou a se chamar "ofertadas" na tela (a chave do JSON do funil continua "produzidas").
+  // Tabela: MQLs do mês, enviadas para validação, ofertadas, vendidas e a taxa ofertada → vendida
+  // (das ofertadas no mês, quantas já têm pedido pago; por isso nunca passa de 100%).
   // 04/12/2026: produzidas (= ofertadas) e vendidas (= pagas) mostram o dia de hoje contra a meta do dia,
   // a mesma da aba Meta do dia (com a recuperação do atraso). SQL, docs e a tabela de vendedores contam o mês (desde 08/12/2026), sem meta.
   const mo = metaHoje(d, "oferta"), mp = metaHoje(d, "pagas");
@@ -672,8 +677,9 @@ function renderVendas(d) {
   const z = (n) => (n ? int(n) : `<span class="zero">0</span>`);
   $("#tbVend").innerHTML = v.map((s, i) => `<tr class="${i === 0 && s.vendidas ? "top1" : ""}">
     <td><span class="nome">${avatar(s)}${esc(primeiroNome(s.nome))}</span></td>
-    <td class="num">${z(s.leads_rec)}</td><td class="num">${z(s.abertos)}</td><td class="num">${z(s.sql_vendas)}</td><td class="num">${z(s.docs)}</td>
-    <td class="num">${z(s.em_producao)}</td><td class="num">${z(s.produzidas)}</td><td class="num ${s.vendidas ? "destaque" : ""}">${z(s.vendidas)}</td>
+    <td class="num">${z(s.mqls)}</td><td class="num">${z(s.sql_vendas)}</td><td class="num">${z(s.docs)}</td>
+    <td class="num">${z(s.enviadas)}</td><td class="num">${z(s.ofertadas)}</td><td class="num ${s.vendidas ? "destaque" : ""}">${z(s.vendidas)}</td>
+    <td class="num">${s.ofertadas ? pct(div(s.ofertadas_vendidas, s.ofertadas)) : `<span class="zero">—</span>`}</td>
     <td class="num">${+s.comissao ? `<span class="pill">${brl(+s.comissao)}</span>` : `<span class="zero">—</span>`}</td></tr>`).join("");
 }
 
@@ -929,7 +935,7 @@ function renderFunil(d) {
   const etapas = [
     ["Leads", f.leads, "entraram no CRM"], ["MQL", f.mql, "critérios de marketing"], ["Qualificação", f.sql, "entraram em qualificação"],
     ["SQL", f.coleta, "entraram na coleta de documentação"], ["Pastas com 1º documento", f.pastas_com_doc, `${int(f.docs)} documentos coletados`],
-    ["Pastas finalizadas", f.finalizadas, "8 documentos"], ["Pastas produzidas", f.produzidas, "ofertadas ao escritório"], ["Pastas pagas", f.pagas, "vendidas"],
+    ["Pastas finalizadas", f.finalizadas, "8 documentos"], ["Pastas ofertadas", f.produzidas, "entraram em Ofertada ao escritório"], ["Pastas pagas", f.pagas, "vendidas"],
   ];
   const max = Math.max(1, ...etapas.map((e) => e[1]));
   $("#funil").innerHTML = etapas.map(([nm, v, sub], i) => {
@@ -1032,7 +1038,7 @@ const COROA = `<svg class="coroa" viewBox="0 0 120 80" aria-hidden="true"><defs>
   <circle cx="4" cy="18" r="6" fill="#FFE680" stroke="#B86E00" stroke-width="2.5"/><circle cx="60" cy="6" r="6" fill="#FFE680" stroke="#B86E00" stroke-width="2.5"/><circle cx="116" cy="18" r="6" fill="#FFE680" stroke="#B86E00" stroke-width="2.5"/>
   <circle cx="60" cy="47" r="7" fill="#FD6717" stroke="#fff" stroke-width="2"/><circle cx="33" cy="54" r="4.5" fill="#0154FC" stroke="#fff" stroke-width="1.5"/><circle cx="87" cy="54" r="4.5" fill="#0154FC" stroke="#fff" stroke-width="1.5"/></svg>`;
 function renderPodio(d) {
-  // pódio do mês: mais pastas vendidas (e comissão); depois mais produzidas
+  // pódio do mês: mais pastas vendidas (e comissão); depois mais ofertadas
   const todos = (d.podio_mes || []).filter((s) => s.vendidas > 0 || s.produzidas > 0), ord = todos.slice(0, 3);
   const pos = [1, 0, 2].filter((i) => ord[i] && ord[i].vendidas > 0);
   const mes = new Date(Date.now() + desvio).toLocaleString("en-US", { timeZone: "America/Sao_Paulo", month: "numeric" });
@@ -1041,7 +1047,7 @@ function renderPodio(d) {
     return `<div class="degrau p${i + 1}">${i === 0 ? COROA : ""}${avatar(s, "foto")}<div class="bloco"><div class="pos">${i + 1}º</div><div class="nm">${esc(primeiroNome(s.nome))}</div>
       <div class="vl num">${brl(+s.comissao || 0)}</div><div class="sm">${int(s.vendidas)} pasta${s.vendidas == 1 ? "" : "s"} vendida${s.vendidas == 1 ? "" : "s"}</div></div></div>`; }).join("") || `<div class="vazio">Nenhuma pasta vendida neste mês</div>`;
   const resto = todos.slice(pos.length), linhas = Math.max(1, Math.ceil(resto.length / 2));
-  const cab = `<div class="pm-lin cab"><span>#</span><span>Vendedor</span><span class="n">Produzidas</span><span class="n">Vendidas</span><span class="n">Comissão</span></div>`;
+  const cab = `<div class="pm-lin cab"><span>#</span><span>Vendedor</span><span class="n">Ofertadas</span><span class="n">Vendidas</span><span class="n">Comissão</span></div>`;
   const lin = (s, k) => `<div class="pm-lin"><span class="ps num">${pos.length + k + 1}º</span><span class="nome">${avatar(s)}<span class="tx" title="${esc(s.nome)}">${esc(nomeSquad(s.nome, 16))}</span></span>
     <span class="n num">${int(s.produzidas)}</span><span class="n num ${s.vendidas ? "" : "zero"}">${int(s.vendidas)}</span><span class="n num ${s.vendidas ? "" : "zero"}">${s.vendidas ? brl(+s.comissao) : "—"}</span></div>`;
   $("#pmRank").style.setProperty("--linhas", linhas + 1);
@@ -1050,7 +1056,7 @@ function renderPodio(d) {
   $("#tbPremios").innerHTML = d.giros.slice(0, 12).map((g) => `<tr><td><span class="nome">${avatar(P(g.uid))}${esc(primeiroNome(P(g.uid).nome))}</span></td><td class="destaque premio">${esc(premioDe(g))}${g.entregue ? ' <span class="pill">entregue</span>' : ""}</td><td class="num">${g.ts ? hora(g.ts) : "—"}</td></tr>`).join("")
     || `<tr><td colspan="3" class="vazio">Nenhum giro ainda nesta semana</td></tr>`;
   const R = d.rumo || {};
-  const cand = d.vendedores.filter((s) => s.vendidas > 0 || s.produzidas > 0 || R[s.uid]).sort((a, b) => (R[b.uid] || 0) - (R[a.uid] || 0) || b.produzidas - a.produzidas).slice(0, 8);
+  const cand = d.vendedores.filter((s) => s.vendidas > 0 || s.ofertadas > 0 || R[s.uid]).sort((a, b) => (R[b.uid] || 0) - (R[a.uid] || 0) || b.ofertadas - a.ofertadas).slice(0, 8);
   $("#proximos").innerHTML = cand.map((s) => { const r = Math.min(2, R[s.uid] || 0);
     return `<div class="lin">${avatar(s)}<span class="nm">${esc(primeiroNome(s.nome))}</span><span class="dots">${[0, 1, 2].map((k) => `<i class="${k < r ? "ok" : ""}"></i>`).join("")}</span><span class="num" style="color:var(--muted);font-size:.85em;width:5.5em;text-align:right">faltam ${3 - r}</span></div>`; }).join("")
     || `<div class="vazio">Ninguém pontuou ainda</div>`;
