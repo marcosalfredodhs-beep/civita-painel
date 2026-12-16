@@ -8,7 +8,7 @@
 //   Qualificação (funil.sql): entrou na etapa "Qualificação".
 //   Roleta: roleta_pastas (1 linha por pasta paga) e roleta_giros (premiações), via roleta_sincronizar() no pg_cron.
 //           Prêmio com pastas_minimas (ex.: Day off = 15) só sai a partir dessa qtd de pastas do vendedor na semana; peso = chance relativa.
-//   Documento coletado: 1º arquivo de cada um dos 8 grupos da pasta (pasta_doc_leituras), sem Kit Contratos / Outros anexos.
+//   Documento coletado: 1º arquivo de cada campo da pasta (deal_documentos_coletados, desde 16/12/2026), sem Kit Contratos / Documentos adicionais.
 //   Pasta finalizada: os 8 grupos coletados. Pasta ofertada (antes "produzida"): entrou em "Ofertada ao escritório".
 //   Pasta vendida/paga: pedido_itens com pago_em (origem_deal_id = negócio da Civita).
 //   Comissão gerada (15/12/2026): soma dos repasses do CRM criados no mês (comissao_pasta_repasses: vendedor com faixa,
@@ -48,10 +48,15 @@ with p as (
   where x.org_id = k.org and x.stage_id in (k.coleta, k.ofertada, k.qualif)
   group by 1, 2
 ), docs as (
-  select l.deal_id, l.grupo, min(l.created_at) em
-  from pasta_doc_leituras l, k
-  where l.org_id = k.org and l.grupo is not null and l.grupo not in ('Kit Contratos','Outros anexos','Anexos avulsos')
-  group by 1, 2
+  -- 16/12/2026: fonte trocada de pasta_doc_leituras (leitura por IA, que quase parou em 15/12) para o registro do CRM
+  -- deal_documentos_coletados: 1º arquivo de cada campo da pasta. Nome do campo vem de coleta_config_documentos.
+  select dc.deal_id,
+         coalesce((select cfg.nome from coleta_config_documentos cfg where cfg.org_id = k.org and cfg.campo_crm = dc.campo order by cfg.ativo desc limit 1),
+                  case dc.campo when 'relatorio_descritivo_dos_fatos' then 'Relatório descritivo dos fatos' when 'cat' then 'CAT'
+                                when 'boletim_de_ocorrencia' then 'Boletim de ocorrência' else initcap(replace(dc.campo, '_', ' ')) end) grupo,
+         dc.primeiro_em em
+  from deal_documentos_coletados dc join cd on cd.id = dc.deal_id, k
+  where dc.org_id = k.org and dc.campo not in ('kit_contratos','documentos_adicionais')
 ), docs1 as (
   select deal_id, min(em) primeiro from docs group by 1
 ), pf as (
@@ -137,7 +142,7 @@ sel as (
 -- cliente da Apoio Justo também conta. Creditada ao dono atual do negócio. A meta (squads_equipes.meta_dia) vale
 -- para as aprovadas.
 -- Obs.: o relatório de squads do Vertto conta outra etapa ("Ofertada ao escritório", com reprovadas).
--- Docs = arquivos dos 8 grupos da pasta (pasta_doc_leituras) no período, creditados ao dono do negócio (só informativo).
+-- Docs = documentos coletados (1º arquivo de cada campo, deal_documentos_coletados) no período, creditados ao dono do negócio (só informativo).
 -- Uma pessoa pode ter mais de um cadastro (squads_membros).
 -- "materialized": calcula cada CTE uma vez só (sem isso o Postgres refazia a contagem para cada pessoa e dia, ~11 s).
 sq_mes as (
@@ -160,10 +165,9 @@ sq_mes as (
          (select m.user_id from squads_membros m where m.pessoa_id = pe.id order by m.created_at limit 1) uid
   from squads_pessoas pe join sq_prog sp on sp.id = pe.programa_id
 ), sq_arq as materialized (
-  select c.owner_id uid, (l.created_at at time zone 'America/Sao_Paulo')::date dia, count(*) n
-  from pasta_doc_leituras l join cd c on c.id = l.deal_id, sq_prog sp, k
-  where l.org_id = k.org and l.grupo is not null and l.grupo not in ('Kit Contratos','Outros anexos','Anexos avulsos')
-    and l.created_at >= sp.ini_ts and l.created_at < sp.fim_ts
+  select c.owner_id uid, (d.em at time zone 'America/Sao_Paulo')::date dia, count(*) n
+  from docs d join cd c on c.id = d.deal_id, sq_prog sp
+  where d.em >= sp.ini_ts and d.em < sp.fim_ts
   group by 1, 2
 ), sq_pa as materialized (
   select pe.id pessoa_id, pe.equipe_id, (f.em at time zone 'America/Sao_Paulo')::date dia,

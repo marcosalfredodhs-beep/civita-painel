@@ -447,12 +447,12 @@ const CONFIG = {
   METAS: { sql: null, docs: null, produzidas: null, vendidas: null },
   // PROVISÓRIO: meta do dia (aba Meta do dia), usada nos meses sem entrada em META_MES.
   // Nesses meses, a meta do mês (aba Meta do mês) é META_DIA vezes os dias úteis (seg a sex, sem feriados nacionais).
-  // docs (15/12/2026): documentos coletados, 8 por pasta (os 8 grupos) vezes a meta de validação.
-  META_DIA: { docs: 112, validacao: 14, oferta: 12, pagas: 10 },
-  // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 250 e 220 (ajuste do Flávio em 03/12, ofertadas 250); documentos 1.500 (ajuste de 16/12).
-  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 68 documentos, 13, 11 e 10).
+  // docs (16/12/2026): documentos coletados, cerca de 80 por dia útil no registro do CRM (deal_documentos_coletados).
+  META_DIA: { docs: 80, validacao: 14, oferta: 12, pagas: 10 },
+  // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 250 e 220 (ajuste do Flávio em 03/12, ofertadas 250); documentos 1.760 (ajuste de 16/12, contagem pelo registro do CRM).
+  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 80 documentos, 13, 11 e 10).
   // O ritmo olha para ontem (metaHoje): feito até ontem contra arredonda(meta * dias úteis antes de hoje / total). Atrás do ritmo, a meta de hoje sobe para recuperar.
-  META_MES: { "2026-12": { docs: 1500, validacao: 290, oferta: 250, pagas: 220 } },
+  META_MES: { "2026-12": { docs: 1760, validacao: 290, oferta: 250, pagas: 220 } },
 };
 // =================================================
 
@@ -797,7 +797,7 @@ function renderMetaDia(d) {
 }
 // ---------- meta do mês ----------
 // Mesmas contagens da meta do dia, somadas desde o início do mês (d.mes.ini; em nov/2026, desde 23/11).
-// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 1500 documentos, 290, 250, 220); senão CONFIG.META_DIA × dias úteis do período.
+// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 1760 documentos, 290, 250, 220); senão CONFIG.META_DIA × dias úteis do período.
 // Ritmo ("meta até ontem") = arredonda(meta × dias úteis antes de hoje / total), comparado com o feito até ontem (metaHoje).
 // Dia útil: segunda a sexta, menos os feriados nacionais (Carnaval e Corpus Christi são ponto facultativo e contam como úteis).
 const METAS_MES = [
