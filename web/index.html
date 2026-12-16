@@ -107,6 +107,9 @@ td .nome{display:flex;align-items:center;gap:.7em;font-weight:700}
 .md-falta{font-size:1.6em;color:var(--muted)} .md-falta b{color:#fff}
 /* meta do mês: mesma base da meta do dia, com barra de progresso e marca do ritmo (meta até hoje) */
 .mm .md-num b{font-size:6.6em} .mm .md-num span{font-size:2.5em}
+/* número longo (ex.: 1.004/1.760): fonte menor para caber no cartão */
+.md-num.longo b{font-size:6.3em} .md-num.longo span{font-size:2.4em}
+.mm .md-num.longo b{font-size:4.6em} .mm .md-num.longo span{font-size:1.8em}
 .mm-barra{position:relative;height:2.4em;border-radius:.4rem;background:rgba(255,255,255,.1);margin:1.4em 0 3em}
 .mm-barra>i{position:absolute;left:0;top:0;bottom:0;border-radius:.4rem;background:linear-gradient(180deg,#FF8A45,var(--nemo));box-shadow:0 0 12px rgba(253,103,23,.5)}
 .md-col.ok .mm-barra>i{background:var(--ok);box-shadow:0 0 12px rgba(61,220,151,.5)}
@@ -757,7 +760,7 @@ function ritmoOntem(r) {
 }
 
 // ---------- meta do dia ----------
-// Conta o que aconteceu hoje (horário de São Paulo): pasta que entrou em validação pela 1ª vez (sem reprovadas),
+// Conta o que aconteceu hoje (horário de São Paulo): pasta que entrou em validação pela 1ª vez (perdidas inclusive),
 // pasta ofertada a escritório pela 1ª vez e pasta paga. As metas vêm de metaDoDia (META_MES/úteis em dez/2026; senão META_DIA).
 const METAS_DIA = [
   ["docs", "Documentos coletados", "documentos coletados hoje", "documentos"],
@@ -776,7 +779,7 @@ function renderMetaDia(d) {
     const falta = ok ? (n > meta ? `<b>${n - meta}</b> acima da meta` : "Meta batida") : `Faltam <b>${meta - n}</b> ${meta - n === 1 ? (un ? un.slice(0, -1) : "pasta") : un || "pastas"}`;
     const extra = meta > r.base ? `<div class="md-desc" style="margin-bottom:.5em">meta normal ${r.base} · +${meta - r.base} para recuperar</div>` : "";
     return `<div class="md-col${ok ? " ok" : ""}"><div class="md-rot">${rot}</div><div class="md-desc">${desc}</div>
-      <div class="md-num num"><b>${int(n)}</b><span>/${meta}</span></div>
+      <div class="md-num num${(int(n) + meta).length > 7 ? " longo" : ""}"><b>${int(n)}</b><span>/${meta}</span></div>
       ${meta > 30 ? `<div class="mm-barra" style="margin:1.3em 0 .9em"><i style="width:${Math.min(100, (n / Math.max(1, meta)) * 100)}%"></i></div>`
         : `<div class="md-blocos" style="grid-template-columns:repeat(${meta},1fr)">${Array.from({ length: meta }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>`}
       ${ritmoOntem(r)}${extra}<div class="md-falta">${falta}</div></div>`;
@@ -841,7 +844,7 @@ function renderMetaMes(d) {
       : `Faltam <b>${int(meta - n)}</b> · meta de hoje <b>${int(r.meta)}</b>`;
     const ritmo = ok ? "" : ritmoOntem(r);
     return `<div class="md-col${ok ? " ok" : ""}"><div class="md-rot">${rot}</div><div class="md-desc">${desc}</div>
-      <div class="md-num num"><b>${int(n)}</b><span>/${int(meta)}</span></div>
+      <div class="md-num num${(int(n) + int(meta)).length > 7 ? " longo" : ""}"><b>${int(n)}</b><span>/${int(meta)}</span></div>
       <div class="mm-barra"><i style="width:${Math.min(100, (n / meta) * 100)}%"></i>
         <div class="mm-marca${esperado / meta > .75 ? " dir" : esperado / meta < .25 ? " esq" : ""}" style="left:${Math.min(100, (esperado / meta) * 100)}%"><span>meta até ontem: ${int(esperado)}</span></div></div>
       ${ritmo}<div class="md-falta">${falta}</div></div>`;
