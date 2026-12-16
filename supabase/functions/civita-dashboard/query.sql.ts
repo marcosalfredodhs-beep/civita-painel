@@ -11,6 +11,8 @@
 //   Documento coletado: 1º arquivo de cada campo da pasta (deal_documentos_coletados, desde 16/12/2026), sem Kit Contratos / Documentos adicionais.
 //   Pasta finalizada: os 8 grupos coletados. Pasta ofertada (antes "produzida"): entrou em "Ofertada ao escritório".
 //   Pasta vendida/paga: pedido_itens com pago_em (origem_deal_id = negócio da Civita).
+//   Marketing do mês (16/12/2026): mkt_mes / ads_mes repetem mkt / ads desde o dia 1 do mês (p.mes_ts, mesmo início de
+//                    vendas_ini), com as mesmas regras. Uma passada só em hist / meta_leads / pag, separando semana e mês por filtro.
 //   Comissão gerada (15/12/2026): soma dos repasses do CRM criados no mês (comissao_pasta_repasses: vendedor com faixa,
 //                    capitão, craque, campanha, roleta), sem cancelados; antes era R$ 80 x pastas vendidas.
 //                    O alerta de comissão gerada continua saindo com R$ 80 junto com cada pasta paga;
@@ -86,18 +88,41 @@ acc as (
          and lower(btrim(coalesce(l.utm_medium,''))) not in ('social','bio','organic','organico','orgânico','link_in_bio')
          and lower(btrim(coalesce(l.utm_content,''))) <> 'link_in_bio')
      or coalesce(l.source,'') ilike '%lead form (meta)%'
+), met2 as (
+  -- semana (s) e mês (m) na mesma passada, desde o que começar antes (a semana pode começar no mês anterior)
+  select a.n, bool_or(h.day >= p.ini) tem_s, bool_or(h.day >= p.mes_ini) tem_m,
+    sum(h.spend) filter (where h.day >= p.ini) spend_s, sum(h.impressions) filter (where h.day >= p.ini) imp_s, sum(h.clicks) filter (where h.day >= p.ini) clk_s,
+    sum(h.spend) filter (where h.day >= p.mes_ini) spend_m, sum(h.impressions) filter (where h.day >= p.mes_ini) imp_m, sum(h.clicks) filter (where h.day >= p.mes_ini) clk_m
+  from hist h join adn a on a.ad_id = h.ad_id, p where h.day >= least(p.ini, p.mes_ini) group by 1
+), crm2 as (
+  select ml.n, count(*) filter (where ml.created_at >= p.ini_ts) leads_s, count(*) filter (where ml.created_at >= p.ini_ts and mq.mql) mql_s,
+    count(*) filter (where ml.created_at >= p.mes_ts) leads_m, count(*) filter (where ml.created_at >= p.mes_ts and mq.mql) mql_m
+  from meta_leads ml join mq on mq.id = ml.id, p where ml.created_at >= least(p.ini_ts, p.mes_ts) group by 1
+), vend2 as (
+  select ml.n, count(*) filter (where pag.pago_em >= p.ini_ts) vendidas_s, count(*) filter (where pag.pago_em >= p.mes_ts) vendidas_m
+  from pag join meta_leads ml on ml.id = pag.deal_id, p where pag.pago_em >= least(p.ini_ts, p.mes_ts) group by 1
 ), met as (
-  select a.n, sum(h.spend) spend, sum(h.impressions) imp, sum(h.clicks) clk, sum(h.link_clicks) lclk
-  from hist h join adn a on a.ad_id = h.ad_id, p where h.day >= p.ini group by 1
+  select n, spend_s spend, imp_s imp, clk_s clk from met2 where tem_s
 ), crm as (
-  select ml.n, count(*) leads, count(*) filter (where mq.mql) mql
-  from meta_leads ml join mq on mq.id = ml.id, p where ml.created_at >= p.ini_ts group by 1
+  select n, leads_s leads, mql_s mql from crm2 where leads_s > 0
 ), vend as (
-  select ml.n, count(*) vendidas from pag join meta_leads ml on ml.id = pag.deal_id, p where pag.pago_em >= p.ini_ts group by 1
+  select n, vendidas_s vendidas from vend2 where vendidas_s > 0
 ), ads as (
   select coalesce(met.n, crm.n, vend.n) n, coalesce(met.spend,0) spend, coalesce(met.imp,0) imp, coalesce(met.clk,0) clk,
     coalesce(crm.leads,0) leads, coalesce(crm.mql,0) mql, coalesce(vend.vendidas,0) vendidas
   from met full join crm on crm.n = met.n full join vend on vend.n = coalesce(met.n, crm.n)
+), met_m as (
+  select n, spend_m spend, imp_m imp, clk_m clk from met2 where tem_m
+), crm_m as (
+  select n, leads_m leads, mql_m mql from crm2 where leads_m > 0
+), vend_m as (
+  select n, vendidas_m vendidas from vend2 where vendidas_m > 0
+), ads_m as (
+  select coalesce(met_m.n, crm_m.n, vend_m.n) n, coalesce(met_m.spend,0) spend, coalesce(met_m.imp,0) imp, coalesce(met_m.clk,0) clk,
+    coalesce(crm_m.leads,0) leads, coalesce(crm_m.mql,0) mql, coalesce(vend_m.vendidas,0) vendidas
+  -- n nulo (lead sem anúncio identificado) casa com n nulo: uma linha só por anúncio, inclusive "(sem anúncio identificado)"
+  from met_m full join crm_m on coalesce(crm_m.n, '~') = coalesce(met_m.n, '~')
+  full join vend_m on coalesce(vend_m.n, '~') = coalesce(met_m.n, crm_m.n, '~')
 ),
 -- ===== Vendedores =====
 -- 14/12/2026: MQLs = leads criados no mês que passam na regra de MQL (mq), do dono atual; enviadas = 1ª entrada em
@@ -295,6 +320,18 @@ select json_build_object(
       'nome', coalesce((select a.ad_name from adn a where a.n = ads.n limit 1), ads.n, '(sem anúncio identificado)'),
       'spend', round(ads.spend, 2), 'imp', ads.imp, 'clk', ads.clk, 'leads', ads.leads, 'mql', ads.mql, 'vendidas', ads.vendidas)
       order by ads.vendidas desc, ads.mql desc, ads.spend desc), '[]') from ads where ads.spend > 0 or ads.leads > 0 or ads.vendidas > 0),
+  'mkt_mes', json_build_object(
+    'spend', (select coalesce(sum(spend),0) from ads_m),
+    'imp', (select coalesce(sum(imp),0) from ads_m),
+    'clk', (select coalesce(sum(clk),0) from ads_m),
+    'leads', (select count(*) from meta_leads, p where meta_leads.created_at >= p.mes_ts),
+    'mql', (select count(*) from meta_leads ml join mq on mq.id = ml.id, p where ml.created_at >= p.mes_ts and mq.mql),
+    'synced_at', (select max(synced_at) from hist)
+  ),
+  'ads_mes', (select coalesce(json_agg(json_build_object(
+      'nome', coalesce((select a.ad_name from adn a where a.n = ads_m.n limit 1), ads_m.n, '(sem anúncio identificado)'),
+      'spend', round(ads_m.spend, 2), 'imp', ads_m.imp, 'clk', ads_m.clk, 'leads', ads_m.leads, 'mql', ads_m.mql, 'vendidas', ads_m.vendidas)
+      order by ads_m.vendidas desc, ads_m.mql desc, ads_m.spend desc, ads_m.n), '[]') from ads_m where ads_m.spend > 0 or ads_m.leads > 0 or ads_m.vendidas > 0),
   'funil', json_build_object(
     'leads', (select count(*) from cd, p where cd.created_at >= p.mes_ts),
     'mql', (select count(*) from mq, p where mq.mql and mq.created_at >= p.mes_ts),
