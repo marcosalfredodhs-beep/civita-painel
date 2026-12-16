@@ -11,7 +11,9 @@
 //   Documento coletado: 1º arquivo de cada um dos 8 grupos da pasta (pasta_doc_leituras), sem Kit Contratos / Outros anexos.
 //   Pasta finalizada: os 8 grupos coletados. Pasta ofertada (antes "produzida"): entrou em "Ofertada ao escritório".
 //   Pasta vendida/paga: pedido_itens com pago_em (origem_deal_id = negócio da Civita).
-//   Comissão gerada: R$ 80 por pasta vendida no mês (pastas vendidas x 80); o alerta de comissão gerada sai junto com cada pasta paga;
+//   Comissão gerada (15/12/2026): soma dos repasses do CRM criados no mês (comissao_pasta_repasses: vendedor com faixa,
+//                    capitão, craque, campanha, roleta), sem cancelados; antes era R$ 80 x pastas vendidas.
+//                    O alerta de comissão gerada continua saindo com R$ 80 junto com cada pasta paga;
 //                    comissão paga = comissao_pasta_titulos.pago_em (título pago ao vendedor).
 export const QUERY = /* sql */ `
 with p as (
@@ -116,8 +118,15 @@ sel as (
   select c.owner_id uid, count(*) docs from docs d join cd c on c.id = d.deal_id, p where d.em >= p.mes_ts group by 1
 ), sel_pag as (
   select c.owner_id uid, count(*) vendidas from pag join cd c on c.id = pag.deal_id, p where pag.pago_em >= p.mes_ts group by 1
+), sel_com as (
+  -- comissão gerada no mês = repasses do CRM para a Civita (a roleta vem sem marca), menos cancelados e histórico
+  select r.user_id uid, sum(r.valor) comissao
+  from comissao_pasta_repasses r, k, p
+  where r.created_at >= p.mes_ts and r.status not in ('cancelado','historico')
+    and (r.marca_org_id = k.org or (r.marca_org_id is null and r.papel = 'roleta'))
+  group by 1
 ), sel_uid as (
-  select uid from sel union select uid from sel_ev union select uid from sel_env union select uid from sel_pag
+  select uid from sel union select uid from sel_ev union select uid from sel_env union select uid from sel_pag union select uid from sel_com
 ),
 -- ===== Squads: equipes do programa vigente (ou do mais recente), contadas no mês corrente =====
 -- 02/12/2026: o ranking soma o mês todo (novembro só a partir de 23/11, quando começaram as metas). O programa
@@ -178,24 +187,24 @@ sel_map as (
   select coalesce(sm.uid_principal, u.uid) uid, sm.pid is not null do_squad,
     coalesce(s.mqls,0) mqls, coalesce(e.sql_vendas,0) sql_vendas, coalesce(dc.docs,0) docs,
     coalesce(en.enviadas,0) enviadas, coalesce(en.enviadas_vendidas,0) enviadas_vendidas,
-    coalesce(e.ofertadas,0) ofertadas, coalesce(e.ofertadas_vendidas,0) ofertadas_vendidas, coalesce(pg.vendidas,0) vendidas
+    coalesce(e.ofertadas,0) ofertadas, coalesce(e.ofertadas_vendidas,0) ofertadas_vendidas, coalesce(pg.vendidas,0) vendidas, coalesce(cm.comissao,0) comissao
   from (select uid from sel_uid union select uid from sel_map) u
   left join sel_map sm on sm.uid = u.uid
   left join sel s on s.uid = u.uid
   left join sel_ev e on e.uid = u.uid left join sel_env en on en.uid = u.uid left join sel_docs dc on dc.uid = u.uid
-  left join sel_pag pg on pg.uid = u.uid
+  left join sel_pag pg on pg.uid = u.uid left join sel_com cm on cm.uid = u.uid
   where u.uid is not null
 ), sellers as (
   select l.uid, pr.full_name nome, pr.avatar_url foto, sum(l.mqls)::int mqls, sum(l.sql_vendas)::int sql_vendas, sum(l.docs)::int docs,
     sum(l.enviadas)::int enviadas, sum(l.enviadas_vendidas)::int enviadas_vendidas, sum(l.ofertadas)::int ofertadas,
-    sum(l.ofertadas_vendidas)::int ofertadas_vendidas, sum(l.vendidas)::int vendidas, sum(l.vendidas)::int * 80 comissao
+    sum(l.ofertadas_vendidas)::int ofertadas_vendidas, sum(l.vendidas)::int vendidas, sum(l.comissao) comissao
   from sel_lin l
   left join profiles pr on pr.user_id = l.uid
   group by l.uid, pr.full_name, pr.avatar_url
-  having bool_or(l.do_squad) or sum(l.enviadas) + sum(l.ofertadas) + sum(l.vendidas) > 0
+  having bool_or(l.do_squad) or sum(l.enviadas) + sum(l.ofertadas) + sum(l.vendidas) > 0 or sum(l.comissao) > 0
 ),
 -- ===== Pódio do mês (mês corrente, horário de São Paulo) =====
--- Pastas vendidas = pedido_itens pagos no mês; comissão = R$ 80 por pasta vendida; produzidas = entraram em "Ofertada ao escritório" no mês.
+-- Pastas vendidas = pedido_itens pagos no mês; comissão = repasses do CRM no mês (sel_com); produzidas = entraram em "Ofertada ao escritório" no mês.
 pm as (
   select (date_trunc('month', now() at time zone 'America/Sao_Paulo')) at time zone 'America/Sao_Paulo' ini_ts
 ), podio_mes as (
@@ -297,8 +306,8 @@ select json_build_object(
   ),
   'vendedores', (select coalesce(json_agg(row_to_json(s) order by s.vendidas desc, s.ofertadas desc, s.enviadas desc, s.sql_vendas desc, s.mqls desc), '[]') from sellers s),
   'podio_mes', (select coalesce(json_agg(json_build_object('uid', m.uid, 'nome', pr.full_name, 'foto', pr.avatar_url, 'produzidas', m.produzidas,
-                 'vendidas', m.vendidas, 'comissao', m.vendidas * 80) order by m.vendidas desc, m.produzidas desc, pr.full_name), '[]')
-                from podio_mes m left join profiles pr on pr.user_id = m.uid),
+                 'vendidas', m.vendidas, 'comissao', coalesce(sc.comissao, 0)) order by m.vendidas desc, m.produzidas desc, pr.full_name), '[]')
+                from podio_mes m left join profiles pr on pr.user_id = m.uid left join sel_com sc on sc.uid = m.uid),
   'giros', (select coalesce(json_agg(json_build_object('id', g.id, 'uid', g.uid, 'ts', g.ts, 'premio_id', g.premio_id, 'premio', g.premio_nome,
               'semana', g.semana, 'numero', g.numero, 'entregue', g.entregue) order by g.ts desc nulls last), '[]') from giros g),
   'premios', (select coalesce(json_agg(json_build_object('id', c.id, 'nome', c.nome, 'peso', c.peso, 'min', c.pastas_minimas) order by c.ordem, c.nome), '[]')

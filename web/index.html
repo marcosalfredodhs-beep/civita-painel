@@ -449,15 +449,17 @@ const CONFIG = {
   // Nesses meses, a meta do mês (aba Meta do mês) é META_DIA vezes os dias úteis (seg a sex, sem feriados nacionais).
   // docs (15/12/2026): documentos coletados, 8 por pasta (os 8 grupos) vezes a meta de validação.
   META_DIA: { docs: 112, validacao: 14, oferta: 12, pagas: 10 },
-  // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 250 e 220 (ajuste do Flávio em 03/12, ofertadas 250).
-  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 105 documentos, 13, 11 e 10).
+  // Meta mensal explícita por YYYY-MM. Dezembro/2026: 290, 250 e 220 (ajuste do Flávio em 03/12, ofertadas 250); documentos 1.500 (ajuste de 16/12).
+  // Nesses meses, a meta do dia é META_MES / dias úteis do período, com Math.round (dez/2026, 22 úteis: 68 documentos, 13, 11 e 10).
   // O ritmo olha para ontem (metaHoje): feito até ontem contra arredonda(meta * dias úteis antes de hoje / total). Atrás do ritmo, a meta de hoje sobe para recuperar.
-  META_MES: { "2026-12": { docs: 2320, validacao: 290, oferta: 250, pagas: 220 } },
+  META_MES: { "2026-12": { docs: 1500, validacao: 290, oferta: 250, pagas: 220 } },
 };
 // =================================================
 
 const $ = (s, r = document) => r.querySelector(s);
 const brl = (v) => v == null || !isFinite(v) ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: v >= 1000 ? 0 : 2 });
+// comissão (repasses do CRM): reais inteiros sem ",00", para a coluna não alternar formato
+const brlC = (v) => Number.isInteger(v) ? v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }) : brl(v);
 const int = (v) => (v ?? 0).toLocaleString("pt-BR");
 const pct = (v) => v == null || !isFinite(v) ? "—" : (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
 const div = (a, b) => (b ? a / b : null);
@@ -686,7 +688,7 @@ function renderVendas(d) {
     <td class="num">${z(s.mqls)}</td><td class="num">${z(s.sql_vendas)}</td><td class="num">${z(s.docs)}</td>
     <td class="num">${z(s.enviadas)}</td><td class="num">${z(s.ofertadas)}</td><td class="num ${s.vendidas ? "destaque" : ""}">${z(s.vendidas)}</td>
     <td class="num">${s.enviadas ? pct(div(s.vendidas, s.enviadas)) : `<span class="zero">—</span>`}</td>
-    <td class="num">${+s.comissao ? `<span class="pill">${brl(+s.comissao)}</span>` : `<span class="zero">—</span>`}</td></tr>`).join("");
+    <td class="num">${+s.comissao ? `<span class="pill">${brlC(+s.comissao)}</span>` : `<span class="zero">—</span>`}</td></tr>`).join("");
   paginaVend();
 }
 // 15/12/2026: a tabela traz todas as pessoas dos squads. Quando não cabem na tela, as linhas viram páginas
@@ -795,7 +797,7 @@ function renderMetaDia(d) {
 }
 // ---------- meta do mês ----------
 // Mesmas contagens da meta do dia, somadas desde o início do mês (d.mes.ini; em nov/2026, desde 23/11).
-// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 2320 documentos, 290, 250, 220); senão CONFIG.META_DIA × dias úteis do período.
+// Meta = CONFIG.META_MES[YYYY-MM] quando houver (dez/2026: 1500 documentos, 290, 250, 220); senão CONFIG.META_DIA × dias úteis do período.
 // Ritmo ("meta até ontem") = arredonda(meta × dias úteis antes de hoje / total), comparado com o feito até ontem (metaHoje).
 // Dia útil: segunda a sexta, menos os feriados nacionais (Carnaval e Corpus Christi são ponto facultativo e contam como úteis).
 const METAS_MES = [
@@ -1069,11 +1071,11 @@ function renderPodio(d) {
   $("#pmMes").textContent = `${MESES[+mes - 1]} · pastas vendidas e comissão`;
   $("#podio").innerHTML = pos.map((i) => { const s = ord[i];
     return `<div class="degrau p${i + 1}">${i === 0 ? COROA : ""}${avatar(s, "foto")}<div class="bloco"><div class="pos">${i + 1}º</div><div class="nm">${esc(primeiroNome(s.nome))}</div>
-      <div class="vl num">${brl(+s.comissao || 0)}</div><div class="sm">${int(s.vendidas)} pasta${s.vendidas == 1 ? "" : "s"} vendida${s.vendidas == 1 ? "" : "s"}</div></div></div>`; }).join("") || `<div class="vazio">Nenhuma pasta vendida neste mês</div>`;
+      <div class="vl num">${brlC(+s.comissao || 0)}</div><div class="sm">${int(s.vendidas)} pasta${s.vendidas == 1 ? "" : "s"} vendida${s.vendidas == 1 ? "" : "s"}</div></div></div>`; }).join("") || `<div class="vazio">Nenhuma pasta vendida neste mês</div>`;
   const resto = todos.slice(pos.length), linhas = Math.max(1, Math.ceil(resto.length / 2));
   const cab = `<div class="pm-lin cab"><span>#</span><span>Vendedor</span><span class="n">Ofertadas</span><span class="n">Vendidas</span><span class="n">Comissão</span></div>`;
   const lin = (s, k) => `<div class="pm-lin"><span class="ps num">${pos.length + k + 1}º</span><span class="nome">${avatar(s)}<span class="tx" title="${esc(s.nome)}">${esc(nomeSquad(s.nome, 16))}</span></span>
-    <span class="n num">${int(s.produzidas)}</span><span class="n num ${s.vendidas ? "" : "zero"}">${int(s.vendidas)}</span><span class="n num ${s.vendidas ? "" : "zero"}">${s.vendidas ? brl(+s.comissao) : "—"}</span></div>`;
+    <span class="n num">${int(s.produzidas)}</span><span class="n num ${s.vendidas ? "" : "zero"}">${int(s.vendidas)}</span><span class="n num ${s.vendidas ? "" : "zero"}">${+s.comissao ? brlC(+s.comissao) : "—"}</span></div>`;
   $("#pmRank").style.setProperty("--linhas", linhas + 1);
   $("#pmRank").innerHTML = resto.length ? cab + resto.slice(0, linhas).map(lin).join("") + (resto.length > 1 ? cab : "") + resto.slice(linhas).map((s, k) => lin(s, k + linhas)).join("")
     : `<div class="vazio" style="grid-column:1/-1">Sem outros vendedores neste mês</div>`;
