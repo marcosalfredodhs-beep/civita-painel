@@ -275,6 +275,11 @@ alertas as (
   union all
   select 'comissao:'||pag.id, pag.pago_em, 'comissao', c.owner_id, null, 80::numeric from pag join cd c on c.id = pag.deal_id, p where pag.pago_em >= p.alert_ts
   union all
+  -- 16/12/2026: cliente assinou o contrato no ZapSign (contract_signers, papel "cliente"); um alerta por assinatura. Nome do cliente não sai no JSON.
+  select 'assinatura:'||s.id, s.signed_at, 'assinatura', c.owner_id, null, null
+    from contract_signers s join contracts ct on ct.id = s.contract_id join cd c on c.id = ct.deal_id, p, k
+    where ct.org_id = k.org and s.role = 'cliente' and s.signed_at >= p.alert_ts
+  union all
   select 'comissao_paga:'||t.id, t.pago_em, 'comissao_paga', t.user_id, null, t.valor
     from comissao_pasta_titulos t, p
     where t.pago_em >= p.alert_ts and exists (select 1 from comissao_pasta_repasses r join cd on cd.id = r.deal_id where r.titulo_id = t.id)

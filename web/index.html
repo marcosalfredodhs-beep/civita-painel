@@ -942,7 +942,7 @@ function renderSquads(d) {
   $("#squads").innerHTML = tabelas.join("");
 }
 
-const ICONE = { doc: "📄", primeiro_doc: "📂", mql: "🎯", coleta: "🧾", finalizada: "✅", ofertada: "🏛️", paga: "💰", comissao: "🤑", comissao_paga: "💸" };
+const ICONE = { doc: "📄", primeiro_doc: "📂", mql: "🎯", coleta: "🧾", finalizada: "✅", ofertada: "🏛️", assinatura: "✍️", paga: "💰", comissao: "🤑", comissao_paga: "💸" };
 function textoAlerta(a) {
   const n = `<b>${esc(primeiroNome(P(a.uid).nome))}</b>`;
   switch (a.tipo) {
@@ -952,6 +952,7 @@ function textoAlerta(a) {
     case "coleta": return `${n} levou um cliente para coleta de documentação`;
     case "finalizada": return `PASTA FINALIZADA! 8 documentos completos · ${n}`;
     case "ofertada": return `Pasta ofertada ao escritório · ${n}`;
+    case "assinatura": return `CONTRATO ASSINADO! Cliente de ${n} assinou`;
     case "paga": return `PASTA VENDIDA! ${n} vendeu uma pasta`;
     case "comissao": return `Comissão gerada: ${brl(+a.valor)} para ${n}`;
     case "comissao_paga": return `COMISSÃO PAGA! ${brl(+a.valor)} na conta de ${n}`;
@@ -1164,7 +1165,7 @@ function anunciarVenda(a) {
     falar(`Pasta vendida por ${primeiroNome(P(a.uid).nome)}!`, VOZES[a.uid] ? "vozes/vendida/" + VOZES[a.uid] : null, () => volumeMusica(VOL_MUSICA, 900));
   }, 1300);
 }
-const NIVEL = { doc: 0, primeiro_doc: 1, mql: 0, coleta: 1, finalizada: 2, ofertada: 2, paga: 3, comissao: 2, comissao_paga: 3 };
+const NIVEL = { doc: 0, primeiro_doc: 1, mql: 0, coleta: 1, finalizada: 2, ofertada: 2, assinatura: 2, paga: 3, comissao: 2, comissao_paga: 3 };
 function toast(a) {
   const nv = NIVEL[a.tipo] ?? 0, el = document.createElement("div");
   el.className = "toast" + (nv >= 2 ? " grande" : "");
