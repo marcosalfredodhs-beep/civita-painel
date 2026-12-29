@@ -439,8 +439,9 @@ const CONFIG = {
   // ?api= só vale no localhost (testar a consulta nova antes de publicar a função)
   API: (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("api"))
     || "https://thqrvqqdowfiunffhclj.supabase.co/functions/v1/civita-dashboard",
-  // chave pública (anon) do projeto, usada só para chamar a função
-  KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRocXJ2cXFkb3dmaXVuZmZoY2xqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTUwMzUxNzIsImV4cCI6MjA3MDYxMTE3Mn0.Z6bwZ-5P_0sdbhiyotGeYokS0FJR00fJa-VjIza402s",
+  // chave pública (publishable) do projeto, usada só para chamar a função.
+  // A chave anon antiga (JWT) vai ser desligada na rotação de chaves de dez/2026.
+  KEY: "sb_publishable_7dtIcUwfoLAu64OVOTJeTQ_QCtGh-so",
   ATUALIZA_MS: (+new URLSearchParams(location.search).get("atualiza") || 300) * 1000, // padrão 5 min
   ROTACAO_MS: (+new URLSearchParams(location.search).get("rotacao") || 30) * 1000,
   // telas com data-rot (ex.: Roleta = 20 s) ficam esse tempo; as outras, ROTACAO_MS

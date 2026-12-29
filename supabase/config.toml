@@ -1,0 +1,4 @@
+# A página da TV chama a função com a chave pública (publishable), que não é um JWT.
+# Com verify_jwt = true o gateway recusa a chamada e a TV para de carregar.
+[functions.civita-dashboard]
+verify_jwt = false

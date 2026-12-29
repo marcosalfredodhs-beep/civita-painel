@@ -14,7 +14,7 @@ Navegador / TV  ──(a cada 5 min)──▶  Edge Function civita-dashboard  �
 ```
 
 - `web/` — página estática (HTML/CSS/JS puro, sem build), hospedada na Vercel.
-- `supabase/functions/civita-dashboard/` — Edge Function que roda uma única consulta somente leitura (`query.sql.ts`) e devolve o JSON das telas. Cache de 60 s; exige a chave pública (anon) do projeto.
+- `supabase/functions/civita-dashboard/` — Edge Function que roda uma única consulta somente leitura (`query.sql.ts`) e devolve o JSON das telas. Cache de 60 s. Roda com `verify_jwt = false` (ver `supabase/config.toml`): a página manda a chave pública (publishable) do projeto, que não é um JWT.
 - `supabase/migrations/20261118_roleta.sql` — tabelas e função da roleta (referência; já aplicado em produção).
 
 ## Telas
@@ -54,7 +54,7 @@ Cada evento novo das últimas 48 h vira aviso com foto da pessoa, som, confete e
 
 A página publica sozinha: a Vercel (projeto `civita-painel`) está ligada a este repositório e cada push na branch `main` vai ao ar em dash.atticus.ag em cerca de 1 minuto (Root Directory = `web`). Outras branches geram um link de prévia.
 
-A Edge Function é publicada no projeto Supabase `thqrvqqdowfiunffhclj` com o nome `civita-dashboard` (`index.ts` + `query.sql.ts`).
+A Edge Function é publicada no projeto Supabase `thqrvqqdowfiunffhclj` com o nome `civita-dashboard` (`index.ts` + `query.sql.ts`), sempre com `verify_jwt = false`. O `supabase/config.toml` já declara isso; se publicar por outro caminho, use `--no-verify-jwt`. Com `verify_jwt = true` a página para de carregar, porque a chave publishable não é um JWT.
 Para a frequência da Meta, cadastrar o secret `META_TOKEN` nas Edge Functions do projeto.
 
 ## Pendências
