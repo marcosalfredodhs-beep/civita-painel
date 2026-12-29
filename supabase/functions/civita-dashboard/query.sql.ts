@@ -15,6 +15,8 @@
 //                    capitão, craque, campanha, roleta), sem cancelados; antes era R$ 80 x pastas vendidas.
 //                    O alerta de comissão gerada continua saindo com R$ 80 junto com cada pasta paga;
 //                    comissão paga = comissao_pasta_titulos.pago_em (título pago ao vendedor).
+//   Quem saiu da operação (29/12/2026): sem acesso ativo na Civita (memberships), a pessoa some das listas (vendedores,
+//                    squads, pódio, prêmios e avisos). A produção dela continua nos totais do funil e do squad.
 export const QUERY = /* sql */ `
 with p as (
   select (date_trunc('week', now() at time zone 'America/Sao_Paulo')) at time zone 'America/Sao_Paulo' ini_ts,
@@ -28,6 +30,14 @@ with p as (
          '317b7841-c2ba-494b-b233-42b084e79a26'::uuid ofertada,
          'd10fcc62-53e5-4f05-873a-013f5a076ccd'::uuid qualif,
          array['3fc751c7-05f3-4c07-bbad-6ed585fc85aa','961c3e05-b496-4cbd-9812-6ea395cfb31c','42007ba7-2e85-48a8-84ad-6828fc34c272','d10fcc62-53e5-4f05-873a-013f5a076ccd']::uuid[] abertos
+), dentro as materialized (
+  -- acesso ativo na Civita; quem tem mais de um cadastro (squads_membros) vale por qualquer um deles
+  select m.user_id uid from memberships m, k where m.org_id = k.org and m.status = 'active'
+  union
+  select o.user_id from squads_membros o
+  join squads_membros a on a.pessoa_id = o.pessoa_id
+  join memberships m on m.user_id = a.user_id and m.status = 'active', k
+  where m.org_id = k.org
 ), cd as (
   select d.id, d.owner_id, d.stage_id, d.created_at, d.custom_data, d.lead_id
   from deals d, k
@@ -204,6 +214,7 @@ sel_map as (
     sum(l.ofertadas_vendidas)::int ofertadas_vendidas, sum(l.vendidas)::int vendidas, sum(l.comissao) comissao
   from sel_lin l
   left join profiles pr on pr.user_id = l.uid
+  where l.uid in (select uid from dentro)
   group by l.uid, pr.full_name, pr.avatar_url
   having bool_or(l.do_squad) or sum(l.enviadas) + sum(l.ofertadas) + sum(l.vendidas) > 0 or sum(l.comissao) > 0
 ),
@@ -216,13 +227,13 @@ pm as (
   from (select c.owner_id uid, 1 prod, 0 vend from ent e join cd c on c.id = e.deal_id, k, pm where e.stage_id = k.ofertada and e.em >= pm.ini_ts
         union all
         select c.owner_id, 0, 1 from pag join cd c on c.id = pag.deal_id, pm where pag.pago_em >= pm.ini_ts) x
-  where x.uid is not null
+  where x.uid in (select uid from dentro)
   group by 1
 ),
 -- ===== Roleta: tabelas roleta_pastas / roleta_giros (alimentadas por roleta_sincronizar via pg_cron) =====
 giros as (
   select g.id, g.user_id uid, g.ultima_pasta_paga_em ts, g.premio_id, g.premio_nome, g.semana, g.numero, g.entregue
-  from roleta_giros g, k where g.org_id = k.org
+  from roleta_giros g, k where g.org_id = k.org and g.user_id in (select uid from dentro)
   order by g.ultima_pasta_paga_em desc nulls last limit 30
 ), rumo as (
   select rp.user_id uid, count(*) n
@@ -337,7 +348,7 @@ select json_build_object(
             'env', (select json_agg((select count(*) from sq_pa a where a.pessoa_id = pe.id and a.dia = sd.dia) order by sd.dia) from sq_dias sd),
             'docs', coalesce((select sum(a.n) from sq_arq a where a.uid = any(pe.uids)), 0))
           order by case pe.papel when 'capitao' then 0 when 'craque' then 1 else 2 end, pe.nome), '[]')
-          from sq_pes pe where pe.equipe_id = e.id))
+          from sq_pes pe where pe.equipe_id = e.id and exists (select 1 from dentro where dentro.uid = any(pe.uids))))
         order by e.ordem, e.nome), '[]')
       from squads_equipes e join sq_prog sp on sp.id = e.programa_id)
   ),
@@ -363,7 +374,7 @@ select json_build_object(
     'pagas', (select count(*) from pag, cm where pag.pago_em >= cm.ini_ts)
   ),
   'alertas', (select coalesce(json_agg(json_build_object('id', a.id, 'ts', a.ts, 'tipo', a.tipo, 'uid', a.uid, 'detalhe', a.detalhe, 'valor', a.valor) order by a.ts desc), '[]')
-              from (select * from alertas order by ts desc limit 60) a),
+              from (select * from alertas where uid is null or uid in (select uid from dentro) order by ts desc limit 60) a),
   'pessoas', (select coalesce(json_object_agg(pr.user_id, json_build_object('nome', pr.full_name, 'foto', pr.avatar_url)), '{}')
               from profiles pr where pr.user_id in (select uid from sellers union select uid from alertas union select uid from giros union select uid from rumo union select uid from sq_pes))
 ) as data
